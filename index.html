@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f3ec" />
+    <meta name="description" content="依照你的位置和喜好，抽一間附近好店。" />
+    <title>吃啥 Chihsha｜今天吃點什麼？</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="config.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="吃啥首頁">
+          <span class="brand-mark" aria-hidden="true">食</span>
+          <span class="brand-name">chihsha<span class="brand-period">.</span></span>
+        </a>
+        <div class="account-actions">
+          <a class="text-button saved-search-link" href="saved-searches.html">我的搜尋條件存檔</a>
+          <span id="account-label" class="account-label">尚未登入</span>
+          <button id="account-button" class="button button-dark" type="button">Google 登入</button>
+        </div>
+      </header>
+
+      <main id="top">
+        <section class="intro">
+          <p class="eyebrow">A LITTLE HELP FOR YOUR NEXT MEAL</p>
+          <h1>今天，<span>吃啥？</span></h1>
+          <p class="intro-copy">選好想吃的，附近好店交給我們。</p>
+        </section>
+
+        <section class="planner" aria-labelledby="planner-title">
+          <div class="section-heading">
+            <div><span class="step-label">01 / YOUR CRAVINGS</span><h2 id="planner-title">挑選你的條件</h2></div>
+            <span class="step-icon" aria-hidden="true">✳</span>
+          </div>
+
+          <div class="location-row">
+            <div class="location-copy"><span class="field-label">搜尋位置</span><span id="location-label" class="location-value">尚未取得位置</span></div>
+            <button id="location-button" class="button button-dark" type="button"><span aria-hidden="true">⌖</span> 使用目前位置</button>
+          </div>
+          <div id="map-panel" class="map-panel" hidden>
+            <div class="map-heading"><span>點選地圖設定搜尋位置</span><button id="close-map" class="text-button" type="button">收起</button></div>
+            <div id="map" class="map-canvas" aria-label="地圖選點"></div>
+            <p id="map-help" class="helper-text">地圖預設顯示台灣全覽；點一下地圖放置搜尋位置。</p>
+          </div>
+
+          <div class="form-grid">
+            <div class="field-block distance-field">
+              <div class="field-title"><label for="distance">搜尋距離</label><output id="distance-output" for="distance">500 公尺</output></div>
+              <input id="distance" type="range" min="250" max="3000" step="250" value="500" />
+              <div class="range-caption"><span>250 公尺</span><span>3 公里</span></div>
+            </div>
+            <div class="field-block">
+              <span class="field-label">價位範圍</span>
+              <div class="price-head"><span id="price-min-label">$</span><span class="price-dash">至</span><span id="price-max-label">$$</span></div>
+              <div class="dual-range" aria-label="價位範圍選擇">
+                <input id="price-min" type="range" min="0" max="4" step="1" value="1" aria-label="最低價位" />
+                <input id="price-max" type="range" min="0" max="4" step="1" value="2" aria-label="最高價位" />
+              </div>
+              <div class="range-caption"><span>免費服務</span><span>$$$$</span></div>
+              <label class="check-row"><input id="unknown-price" type="checkbox" /><span>包含價位未知</span></label>
+            </div>
+          </div>
+
+          <div class="field-block meal-field">
+            <label class="check-row open-now-row"><input id="open-now-only" type="checkbox" checked /><span>只抽選目前營業中的店家</span></label>
+            <div class="field-title"><span class="field-label">今天想吃哪一種？</span><button id="toggle-meals" class="text-button" type="button">全選</button></div>
+            <div id="meal-options" class="chip-list"></div>
+          </div>
+
+          <div class="action-row">
+            <p id="status-message" class="status-message" role="status" aria-live="polite">選擇位置與條件，開始找附近好店。</p>
+            <div class="planner-actions">
+              <button id="save-search-button" class="button button-save" type="button" disabled>儲存條件</button>
+              <button id="search-button" class="button button-primary" type="button"><span>搜尋附近店家</span><span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+        </section>
+
+        <section id="results-section" class="results-section" aria-live="polite" hidden>
+          <div class="results-heading">
+            <div><span class="step-label">02 / THE SHORTLIST</span><h2>附近的好選擇 <span id="result-count" class="result-count"></span></h2></div>
+            <button id="draw-button" class="button button-draw" type="button" disabled><span aria-hidden="true">✳</span> 幫我決定</button>
+          </div>
+          <div id="draw-result" class="draw-result" hidden></div>
+          <div id="results-list" class="results-list"></div>
+        </section>
+      </main>
+
+      <footer><span>好好吃飯，也是一件正經事。</span><span>CHIHShA · FIND YOUR NEXT BITE</span></footer>
+    </div>
+    <dialog id="save-search-dialog" class="save-dialog">
+      <form method="dialog" id="save-search-form">
+        <h2>儲存搜尋條件</h2>
+        <label for="saved-search-name">存檔名稱</label>
+        <input id="saved-search-name" maxlength="40" required autocomplete="off" placeholder="例如：公司附近午餐" />
+        <p id="save-search-help" class="helper-text">最多可儲存三組。位置會與條件一併保存於帳戶，刪除存檔或帳戶時清除。</p>
+        <div class="dialog-actions">
+          <button class="button button-save" value="cancel">取消</button>
+          <button id="confirm-save-search" class="button button-primary" value="save">儲存</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="login-dialog" class="save-dialog">
+      <form method="dialog" id="login-form">
+        <h2>Google 帳戶登入</h2>
+        <p class="helper-text">登入後即可搜尋附近店家，並保存最多三組搜尋條件。</p>
+        <label class="check-row keep-login-row"><input id="keep-signed-in" type="checkbox" /><span>保持登入</span></label>
+        <p id="login-help" class="helper-text"></p>
+        <div class="dialog-actions">
+          <button class="button button-save" value="cancel">取消</button>
+          <button id="confirm-login" class="button button-primary" value="login">使用 Google 登入</button>
+        </div>
+      </form>
+    </dialog>
+    <script defer src="account.js"></script>
+  </body>
+</html>

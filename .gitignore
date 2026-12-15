@@ -1,0 +1,8 @@
+config.js
+.DS_Store
+node_modules/
+hosting-dist/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

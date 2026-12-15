@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validSlot(slot) {
+      return slot in ['slot1', 'slot2', 'slot3'];
+    }
+
+    function validSearch(data) {
+      return data.keys().hasAll(['name', 'location', 'filters', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'location', 'filters', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 40
+        && data.location is map
+        && data.location.keys().hasOnly(['latitude', 'longitude'])
+        && data.location.latitude is number && data.location.latitude >= -90 && data.location.latitude <= 90
+        && data.location.longitude is number && data.location.longitude >= -180 && data.location.longitude <= 180
+        && data.filters is map
+        && data.filters.keys().hasAll(['radiusMeters', 'mealTypes', 'minPriceLevel', 'maxPriceLevel', 'includeUnknownPrice', 'openNowOnly'])
+        && data.filters.keys().hasOnly(['radiusMeters', 'mealTypes', 'minPriceLevel', 'maxPriceLevel', 'includeUnknownPrice', 'openNowOnly'])
+        && data.filters.radiusMeters is int && data.filters.radiusMeters >= 250 && data.filters.radiusMeters <= 3000
+        && data.filters.radiusMeters % 250 == 0
+        && data.filters.mealTypes is list && data.filters.mealTypes.size() > 0 && data.filters.mealTypes.size() <= 12
+        && data.filters.mealTypes.toSet().hasOnly(['taiwan', 'chinese', 'japanese', 'korean', 'western', 'southeast', 'hotpot', 'noodles', 'fastfood', 'cafe', 'dessert', 'vegetarian'])
+        && data.filters.minPriceLevel is int && data.filters.minPriceLevel >= 0 && data.filters.minPriceLevel <= 4
+        && data.filters.maxPriceLevel is int && data.filters.maxPriceLevel >= data.filters.minPriceLevel && data.filters.maxPriceLevel <= 4
+        && data.filters.includeUnknownPrice is bool
+        && data.filters.openNowOnly is bool;
+    }
+
+    match /users/{userId}/savedSearches/{slot} {
+      allow get: if owns(userId) && validSlot(slot);
+      allow create: if owns(userId) && validSlot(slot)
+        && validSearch(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if owns(userId) && validSlot(slot)
+        && validSearch(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if owns(userId) && validSlot(slot);
+    }
+  }
+}
