@@ -8,6 +8,7 @@
   let db;
   let currentUser = null;
   let editingSlot = null;
+  let redirectAfterSignIn = null;
 
   const $ = (selector) => document.querySelector(selector);
   const readyConfig = () => config && ["apiKey", "authDomain", "projectId", "appId"].every((key) => {
@@ -33,14 +34,19 @@
           throw new Error("Firebase SDK 載入失敗，請檢查網路連線。");
         }
         firebaseAuth.onAuthStateChanged(auth, (user) => {
+          const wasSignedIn = Boolean(currentUser);
           currentUser = user;
           updateAccountUI();
-          if (!user) window.CHIHSHA_APP?.resetForLogout();
+          window.CHIHSHA_LOADING?.authReady();
+          if (wasSignedIn && !user) window.CHIHSHA_APP?.resetForLogout();
           if (user && location.pathname.endsWith("saved-searches.html")) renderSavedSearches();
           const homePage = location.pathname.endsWith("index.html") || location.pathname.endsWith("/");
           const params = new URLSearchParams(location.search);
           if (user && homePage && (params.has("edit") || params.has("apply"))) {
-            loadSavedSearch(params.get("edit") || params.get("apply"), params.has("edit"));
+            loadSavedSearch(params.get("edit") || params.get("apply"), params.has("edit"))
+              .finally(() => window.CHIHSHA_LOADING?.locationReady());
+          } else if (!user && homePage && (params.has("edit") || params.has("apply"))) {
+            window.CHIHSHA_LOADING?.locationReady();
           }
         });
       })();
@@ -252,6 +258,15 @@
     authErrorMessage,
   };
 
+  $(".saved-search-link")?.addEventListener("click", (event) => {
+    if (currentUser) return;
+    event.preventDefault();
+    redirectAfterSignIn = event.currentTarget.href;
+    const dialog = $("#login-dialog");
+    if (dialog?.showModal) dialog.showModal();
+    else window.location.href = redirectAfterSignIn;
+  });
+
   $("#account-button")?.addEventListener("click", async () => {
     const button = $("#account-button");
     button.disabled = true;
@@ -265,7 +280,10 @@
 
   $("#login-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (event.submitter?.value === "cancel") return $("#login-dialog").close();
+    if (event.submitter?.value === "cancel") {
+      redirectAfterSignIn = null;
+      return $("#login-dialog").close();
+    }
     const button = $("#confirm-login");
     const help = $("#login-help");
     button.disabled = true;
@@ -274,6 +292,7 @@
       await signIn();
       $("#login-dialog").close();
       help.textContent = "";
+      if (redirectAfterSignIn) window.location.href = redirectAfterSignIn;
     } catch (error) { help.textContent = authErrorMessage(error); }
     finally { button.disabled = false; }
   });
@@ -313,5 +332,17 @@
   });
 
   updateAccountUI();
-  if (readyConfig()) initializeFirebase().catch((error) => showPageMessage(authErrorMessage(error), true));
+  if (readyConfig()) {
+    initializeFirebase().catch((error) => {
+      setStatusMessage(authErrorMessage(error), "error");
+      window.CHIHSHA_LOADING?.authReady();
+      const params = new URLSearchParams(location.search);
+      if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
+    });
+  } else {
+    setStatusMessage("尚未設定 Firebase Web App 資訊。", "error");
+    window.CHIHSHA_LOADING?.authReady();
+    const params = new URLSearchParams(location.search);
+    if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
+  }
 })();

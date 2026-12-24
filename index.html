@@ -14,9 +14,19 @@
     <script defer src="app.js"></script>
   </head>
   <body>
+    <div id="startup-overlay" class="startup-overlay" role="status" aria-live="polite">
+      <div class="startup-card">
+        <span class="brand-mark" aria-hidden="true">食</span>
+        <p id="startup-message" class="startup-message">正在載入頁面…</p>
+        <div class="startup-progress-track" role="progressbar" aria-label="頁面載入進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span id="startup-progress-fill" class="startup-progress-fill"></span>
+        </div>
+        <strong id="startup-percent" class="startup-percent">0%</strong>
+      </div>
+    </div>
     <div class="page-shell">
       <header class="topbar">
-        <a class="brand" href="#top" aria-label="吃啥首頁">
+        <a class="brand" href="#" aria-label="吃啥首頁">
           <span class="brand-mark" aria-hidden="true">食</span>
           <span class="brand-name">chihsha<span class="brand-period">.</span></span>
         </a>
@@ -31,6 +41,8 @@
         <section class="intro">
           <p class="eyebrow">A LITTLE HELP FOR YOUR NEXT MEAL</p>
           <h1>今天，<span>吃啥？</span></h1>
+          <button id="search-button" class="button button-primary hero-search-button" type="button"><span>抽一個</span></button>
+          <div id="hero-pick" class="draw-result hero-pick" hidden></div>
           <p class="intro-copy">選好想吃的，附近好店交給我們。</p>
         </section>
 
@@ -78,7 +90,7 @@
             <p id="status-message" class="status-message" role="status" aria-live="polite">選擇位置與條件，開始找附近好店。</p>
             <div class="planner-actions">
               <button id="save-search-button" class="button button-save" type="button" disabled>儲存條件</button>
-              <button id="search-button" class="button button-primary" type="button"><span>搜尋附近店家</span><span aria-hidden="true">↗</span></button>
+              <button id="search-nearby-button" class="button button-primary" type="button"><span>搜尋附近餐廳</span></button>
             </div>
           </div>
         </section>
@@ -86,7 +98,7 @@
         <section id="results-section" class="results-section" aria-live="polite" hidden>
           <div class="results-heading">
             <div><span class="step-label">02 / THE SHORTLIST</span><h2>附近的好選擇 <span id="result-count" class="result-count"></span></h2></div>
-            <button id="draw-button" class="button button-draw" type="button" disabled><span aria-hidden="true">✳</span> 幫我決定</button>
+            <button id="draw-button" class="button button-draw" type="button" disabled><span aria-hidden="true">✳</span> 抽一個</button>
           </div>
           <div id="draw-result" class="draw-result" hidden></div>
           <div id="results-list" class="results-list"></div>
@@ -102,7 +114,7 @@
         <input id="saved-search-name" maxlength="40" required autocomplete="off" placeholder="例如：公司附近午餐" />
         <p id="save-search-help" class="helper-text">最多可儲存三組。位置會與條件一併保存於帳戶，刪除存檔或帳戶時清除。</p>
         <div class="dialog-actions">
-          <button class="button button-save" value="cancel">取消</button>
+          <button class="button button-save" value="cancel" formnovalidate>取消</button>
           <button id="confirm-save-search" class="button button-primary" value="save">儲存</button>
         </div>
       </form>
@@ -117,6 +129,13 @@
           <button class="button button-save" value="cancel">取消</button>
           <button id="confirm-login" class="button button-primary" value="login">使用 Google 登入</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="location-required-dialog" class="save-dialog">
+      <form method="dialog">
+        <h2 id="location-required-title">請先選擇您的位置</h2>
+        <p id="location-required-copy" class="helper-text">使用目前位置，或在地圖上選取搜尋地點，再搜尋附近餐廳。</p>
+        <div class="dialog-actions"><button class="button button-primary" value="close">知道了</button></div>
       </form>
     </dialog>
     <script defer src="account.js"></script>

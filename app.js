@@ -21,6 +21,42 @@ let places = [];
 let mapInstance = null;
 let mapMarker = null;
 let mapPromise = null;
+const startupState = { interfaceReady: false, authReady: false, locationReady: false, hiding: false };
+let resolveStartupReady;
+const startupReady = new Promise((resolve) => { resolveStartupReady = resolve; });
+
+function updateStartupOverlay() {
+  const overlay = $("#startup-overlay");
+  if (!overlay) return;
+  const completed = Number(startupState.interfaceReady) + Number(startupState.authReady) + Number(startupState.locationReady);
+  const percent = completed === 3 ? 100 : (startupState.interfaceReady ? 20 : 0) + (startupState.authReady ? 35 : 0) + (startupState.locationReady ? 40 : 0);
+  const message = !startupState.interfaceReady
+    ? "正在載入頁面…"
+    : !startupState.authReady
+      ? "正在確認 Google 登入狀態…"
+      : !startupState.locationReady
+        ? "正在處理目前位置…"
+        : "準備完成…";
+  $("#startup-message").textContent = message;
+  $("#startup-percent").textContent = `${percent}%`;
+  $("#startup-progress-fill").style.width = `${percent}%`;
+  $(".startup-progress-track").setAttribute("aria-valuenow", String(percent));
+  if (completed === 3 && !startupState.hiding) {
+    startupState.hiding = true;
+    overlay.classList.add("is-complete");
+    window.setTimeout(() => {
+      overlay.hidden = true;
+      resolveStartupReady();
+    }, 220);
+  }
+}
+
+window.CHIHSHA_LOADING = {
+  interfaceReady() { startupState.interfaceReady = true; updateStartupOverlay(); },
+  authReady() { startupState.authReady = true; updateStartupOverlay(); },
+  locationReady() { startupState.locationReady = true; updateStartupOverlay(); },
+  whenReady() { return startupReady; },
+};
 
 function setStatus(message, tone = "") {
   const status = $("#status-message");
@@ -75,20 +111,56 @@ function setLocation(location, label) {
 }
 
 function askForLocation() {
+  if (!$("#map-panel").hidden) {
+    setStatus("請點選地圖設定搜尋位置。", "error");
+    $("#location-required-title").textContent = "請點選地圖設定搜尋位置";
+    $("#location-required-copy").textContent = "在地圖上點選想要搜尋的位置。";
+    const dialog = $("#location-required-dialog");
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
   if (!navigator.geolocation) {
     setStatus("此瀏覽器無法取得目前位置，請改用地圖選點。", "error");
-    showMapPicker();
+    showMapPicker().finally(() => window.CHIHSHA_LOADING?.locationReady());
     return;
   }
   setStatus("正在取得目前位置…");
   navigator.geolocation.getCurrentPosition(
-    ({ coords }) => setLocation({ lat: coords.latitude, lng: coords.longitude }, "目前位置"),
+    ({ coords }) => {
+      setLocation({ lat: coords.latitude, lng: coords.longitude }, "目前位置");
+      window.CHIHSHA_LOADING?.locationReady();
+    },
     () => {
       setStatus("無法取得目前位置，請在地圖上選擇搜尋地點。", "error");
-      showMapPicker();
+      showMapPicker().finally(() => window.CHIHSHA_LOADING?.locationReady());
     },
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
   );
+}
+
+async function checkStartupLocationPermission() {
+  if (!navigator.geolocation || !navigator.permissions?.query) {
+    setStatus("正在開啟位置授權…");
+    window.CHIHSHA_LOADING?.locationReady();
+    window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+    return;
+  }
+  try {
+    const permission = await navigator.permissions.query({ name: "geolocation" });
+    if (permission.state === "granted") {
+      askForLocation();
+    } else {
+      setStatus(permission.state === "denied"
+        ? "位置權限已封鎖；請在瀏覽器設定中允許，或在地圖上選擇位置。"
+        : "正在開啟位置授權…");
+      window.CHIHSHA_LOADING?.locationReady();
+      window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+    }
+  } catch {
+    setStatus("正在開啟位置授權…");
+    window.CHIHSHA_LOADING?.locationReady();
+    window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+  }
 }
 
 function loadGoogleMaps() {
@@ -219,13 +291,19 @@ function todayOpeningHours(place, now = new Date()) {
   return intervals.length ? intervals.join("、") : "今日公休";
 }
 
-async function searchNearby() {
+async function searchNearby(autoDraw = true) {
   if (!window.CHIHSHA_ACCOUNT?.user) {
     setStatus("請先以 Google 帳戶登入，才能搜尋附近店家。", "error");
+    $("#account-button")?.click();
     return;
   }
   if (!currentLocation) {
-    setStatus("請先使用目前位置，或在地圖上選擇搜尋地點。", "error");
+    setStatus("請先選擇您的位置", "error");
+    $(".location-row").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#location-required-title").textContent = "請先選擇您的位置";
+    $("#location-required-copy").textContent = "使用目前位置，或在地圖上選取搜尋地點，再搜尋附近餐廳。";
+    const dialog = $("#location-required-dialog");
+    if (!dialog.open) dialog.showModal();
     return;
   }
   const types = selectedTypes();
@@ -233,7 +311,9 @@ async function searchNearby() {
     setStatus("請至少選擇一種餐點類型。", "error");
     return;
   }
-  const button = $("#search-button");
+  const button = autoDraw ? $("#search-button") : $("#search-nearby-button");
+  $("#hero-pick").hidden = true;
+  $("#draw-result").hidden = true;
   button.disabled = true;
   button.querySelector("span").textContent = "搜尋中…";
   setStatus("正在尋找附近符合條件的店家…");
@@ -276,6 +356,10 @@ async function searchNearby() {
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
     renderResults();
     setStatus(places.length ? `找到 ${places.length} 間符合條件的店家。` : "沒有符合查詢條件的結果", places.length ? "success" : "");
+    if (places.length) {
+      if (autoDraw) drawRandomPlace("hero");
+      else $("#results-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } catch (error) {
     const message = error.message || "搜尋時發生錯誤，請稍後再試。";
     setStatus(message, "error");
@@ -283,7 +367,7 @@ async function searchNearby() {
     $("#results-list").innerHTML = `<div class="empty-state">${escapeHtml(message)}</div>`;
   } finally {
     button.disabled = false;
-    button.querySelector("span").textContent = "搜尋附近店家";
+    button.querySelector("span").textContent = autoDraw ? "抽一個" : "搜尋附近餐廳";
   }
 }
 
@@ -301,7 +385,8 @@ function renderResults() {
   section.hidden = false;
   $("#result-count").textContent = places.length ? `(${places.length})` : "";
   $("#draw-button").disabled = !places.length;
-  $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 幫我決定';
+  $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
+  $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   if (!places.length) {
     list.innerHTML = '<div class="empty-state">沒有符合查詢條件的結果</div>';
@@ -325,16 +410,22 @@ function renderResults() {
   }));
 }
 
-function drawRandomPlace() {
+function drawRandomPlace(target = "shortlist") {
   if (!places.length) return;
   const winnerIndex = Math.floor(Math.random() * places.length);
   const winner = places[winnerIndex];
-  const result = $("#draw-result");
   $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 再抽一次';
-  result.hidden = false;
-  result.innerHTML = `<span class="draw-overline">TODAY'S PICK</span><h3>${escapeHtml(winner.displayName || "未命名店家")}</h3><p>${escapeHtml(winner.formattedAddress || "")} · ${formatDistance(winner.distanceMeters)}</p>`;
   document.querySelectorAll(".place-card").forEach((card, index) => card.style.borderColor = index === winnerIndex ? "#9db859" : "");
-  result.scrollIntoView({ behavior: "smooth", block: "center" });
+  const name = escapeHtml(winner.displayName || "未命名店家");
+  const category = escapeHtml(winner.primaryTypeDisplayName || "餐飲店家");
+  const address = escapeHtml(winner.formattedAddress || "地址資訊未提供");
+  const mapLink = winner.googleMapsURI
+    ? `<a class="draw-map-link" href="${escapeHtml(winner.googleMapsURI)}" target="_blank" rel="noopener noreferrer">在 Google Maps 查看 ↗</a>`
+    : "";
+  const pickContent = `<span class="draw-overline">TODAY'S PICK</span><h3>${name}</h3><p>${category} · ${formatDistance(winner.distanceMeters)}</p><p>${address}</p>${mapLink}`;
+  const result = target === "hero" ? $("#hero-pick") : $("#draw-result");
+  result.hidden = false;
+  result.innerHTML = pickContent;
 }
 
 function captureSearchState() {
@@ -382,9 +473,10 @@ function resetForLogout() {
   $("#unknown-price").checked = false;
   $("#open-now-only").checked = true;
   $("#results-section").hidden = true;
+  $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   $("#results-list").replaceChildren();
-  $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 幫我決定';
+  $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
   renderMealOptions();
   updateDistance();
   updatePriceLabels();
@@ -394,13 +486,18 @@ function resetForLogout() {
 renderMealOptions();
 updateDistance();
 updatePriceLabels();
+$(".brand")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
 $("#location-button").addEventListener("click", askForLocation);
 $("#close-map").addEventListener("click", () => { $("#map-panel").hidden = true; });
 $("#distance").addEventListener("input", updateDistance);
 $("#price-min").addEventListener("input", updatePriceLabels);
 $("#price-max").addEventListener("input", updatePriceLabels);
-$("#search-button").addEventListener("click", searchNearby);
-$("#draw-button").addEventListener("click", drawRandomPlace);
+$("#search-button").addEventListener("click", () => searchNearby(true));
+$("#search-nearby-button").addEventListener("click", () => searchNearby(false));
+$("#draw-button").addEventListener("click", () => drawRandomPlace("shortlist"));
 $("#toggle-meals").addEventListener("click", () => {
   if (selectedMeals.size === mealGroups.length) selectedMeals.clear();
   else mealGroups.forEach((meal) => selectedMeals.add(meal.id));
@@ -408,10 +505,6 @@ $("#toggle-meals").addEventListener("click", () => {
   $("#toggle-meals").textContent = selectedMeals.size === mealGroups.length ? "全不選" : "全選";
 });
 window.CHIHSHA_APP = { captureSearchState, applySearchState, resetForLogout };
-$("#draw-button").addEventListener("click", drawRandomPlace);
-$("#toggle-meals").addEventListener("click", () => {
-  if (selectedMeals.size === mealGroups.length) selectedMeals.clear();
-  else mealGroups.forEach((group) => selectedMeals.add(group.id));
-  $("#toggle-meals").textContent = selectedMeals.size === mealGroups.length ? "清除全選" : "全選";
-  renderMealOptions();
-});
+const searchParams = new URLSearchParams(window.location.search);
+window.CHIHSHA_LOADING.interfaceReady();
+if (!currentLocation && !searchParams.has("edit") && !searchParams.has("apply")) checkStartupLocationPermission();
