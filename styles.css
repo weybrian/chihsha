@@ -3,3 +3,32 @@
 /* Account and saved-search screens */
 .account-actions{display:flex;align-items:center;gap:12px}.account-label{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#73786e}.saved-search-link{font-size:11px;text-decoration:none}.planner-actions{display:flex;gap:8px}.button-save{background:#f1f1e9;color:#4e5744}.open-now-row{margin:18px 0 0}.save-dialog{width:min(420px,calc(100% - 30px));border:1px solid var(--line);border-radius:16px;padding:25px;background:var(--paper);color:var(--ink);box-shadow:0 20px 70px #17200b30}.save-dialog::backdrop{background:#1d241c88}.save-dialog h2{margin:0 0 16px;font-size:20px}.save-dialog label:not(.check-row){display:block;font-size:12px;font-weight:600;margin-bottom:7px}.save-dialog input:not([type=checkbox]){width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}.keep-login-row{margin:14px 0}.saved-intro{padding-bottom:34px}.saved-page-card{max-width:790px;margin:0 auto;padding:28px;background:var(--paper);border:1px solid #e8e6dc;border-radius:16px}.saved-search-list{display:grid;grid-template-columns:1fr;gap:11px;margin-top:18px}.saved-card{padding:17px;border:1px solid #e6e6dc;border-radius:11px}.saved-card h2{font-size:16px;margin:0 0 6px}.saved-card p,.saved-empty{font-size:12px;color:var(--muted);margin:0 0 14px}.saved-card-actions{display:flex;gap:8px}.saved-page-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.delete-account-button{color:#a44632}.saved-empty{padding:24px;text-align:center;border:1px dashed var(--line);border-radius:10px}.saved-page-footer .button{ text-decoration:none }
 @media(max-width:650px){.account-actions{gap:6px}.account-label{display:none}.saved-search-link{font-size:10px}.planner-actions{flex-direction:column}.saved-page-card{padding:20px 16px}.saved-page-footer{align-items:stretch;flex-direction:column}.dialog-actions .button{flex:1}}
+
+/* Put the primary action directly beneath the title. */
+.hero-search-button{min-width:270px;min-height:58px;margin:24px auto 0;padding:16px 24px;border-radius:12px;font-size:15px}
+@media(max-width:650px){
+  .intro{min-height:calc(100svh - 65px);padding:24px 0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .intro .eyebrow,.intro-copy{display:none}
+  .intro h1{margin:0}
+  .hero-search-button{width:min(100%,360px);min-width:0;min-height:62px;margin-top:26px;font-size:16px}
+}
+
+.topbar{position:sticky;top:0;z-index:20;background:#f5f3ec}
+.hero-pick{width:min(100%,520px);margin:18px auto 0;text-align:left}
+.draw-map-link{display:inline-block;margin-top:8px;color:#748d37;font-size:13px;font-weight:700;text-decoration:none}
+.planner-actions{flex-direction:column;align-items:stretch}
+.planner-actions .button{width:100%}
+.results-section{scroll-margin-top:100px}
+@media(max-width:650px){.results-section{scroll-margin-top:78px}}
+.location-row{scroll-margin-top:100px}
+@media(max-width:650px){.location-row{scroll-margin-top:78px}}
+.startup-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px;background:#f5f3ec;opacity:1;transition:opacity .22s ease}
+.startup-overlay[hidden]{display:none}
+.startup-overlay.is-complete{opacity:0;pointer-events:none}
+.startup-card{width:min(340px,100%);display:flex;flex-direction:column;align-items:center;padding:30px 26px;border:1px solid #e8e6dc;border-radius:18px;background:#fffefa;box-shadow:0 16px 50px #3437210b;text-align:center}
+.startup-card .brand-mark{width:42px;height:42px;font-size:22px}
+.startup-message{margin:22px 0 16px;color:#555b50;font-size:14px;font-weight:600}
+.startup-progress-track{width:100%;height:8px;overflow:hidden;border-radius:99px;background:#e9eade}
+.startup-progress-fill{display:block;width:0;height:100%;border-radius:inherit;background:#9fbc45;transition:width .3s ease}
+.startup-percent{margin-top:11px;color:#657b2e;font-size:14px;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.startup-overlay,.startup-progress-fill{transition:none}}
