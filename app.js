@@ -18,6 +18,8 @@ const mealGroups = [
 const selectedMeals = new Set(["taiwan", "chinese", "japanese", "korean", "western", "southeast", "hotpot", "noodles", "fastfood", "vegetarian"]);
 let currentLocation = null;
 let places = [];
+let lastSearchSignature = null;
+let hasSearchSnapshot = false;
 let mapInstance = null;
 let mapMarker = null;
 let mapPromise = null;
@@ -215,6 +217,18 @@ function selectedTypes() {
   return [...new Set(mealGroups.filter((group) => selectedMeals.has(group.id)).flatMap((group) => group.types))];
 }
 
+function captureSearchCriteria(types = selectedTypes()) {
+  return {
+    location: { lat: currentLocation.lat, lng: currentLocation.lng },
+    radiusMeters: Number($("#distance").value),
+    mealTypes: types,
+    minPriceLevel: Number($("#price-min").value),
+    maxPriceLevel: Number($("#price-max").value),
+    includeUnknownPrice: $("#unknown-price").checked,
+    openNowOnly: $("#open-now-only").checked,
+  };
+}
+
 function distanceBetween(a, b) {
   const latitude = (point) => typeof point.lat === "function" ? point.lat() : point.lat;
   const longitude = (point) => typeof point.lng === "function" ? point.lng() : point.lng;
@@ -291,11 +305,11 @@ function todayOpeningHours(place, now = new Date()) {
   return intervals.length ? intervals.join("、") : "今日公休";
 }
 
-async function searchNearby(autoDraw = true) {
+function validatedSearchCriteria() {
   if (!window.CHIHSHA_ACCOUNT?.user) {
     setStatus("請先以 Google 帳戶登入，才能搜尋附近店家。", "error");
     $("#account-button")?.click();
-    return;
+    return null;
   }
   if (!currentLocation) {
     setStatus("請先選擇您的位置", "error");
@@ -304,32 +318,40 @@ async function searchNearby(autoDraw = true) {
     $("#location-required-copy").textContent = "使用目前位置，或在地圖上選取搜尋地點，再搜尋附近餐廳。";
     const dialog = $("#location-required-dialog");
     if (!dialog.open) dialog.showModal();
-    return;
+    return null;
   }
   const types = selectedTypes();
   if (!types.length) {
     setStatus("請至少選擇一種餐點類型。", "error");
-    return;
+    return null;
   }
-  const button = autoDraw ? $("#search-button") : $("#search-nearby-button");
-  $("#hero-pick").hidden = true;
-  $("#draw-result").hidden = true;
-  button.disabled = true;
-  button.querySelector("span").textContent = "搜尋中…";
+  return captureSearchCriteria(types);
+}
+
+function needsSearch(criteria) {
+  return !hasSearchSnapshot || JSON.stringify(criteria) !== lastSearchSignature;
+}
+
+async function searchNearby(criteria) {
+  const searchButtons = [$("#search-button"), $("#search-nearby-button")];
+  hasSearchSnapshot = false;
+  const signature = JSON.stringify(criteria);
+  places = [];
+  renderResults();
+  searchButtons.forEach((searchButton) => { searchButton.disabled = true; });
+  searchButtons.forEach((searchButton) => { searchButton.querySelector("span").textContent = "搜尋中…"; });
   setStatus("正在尋找附近符合條件的店家…");
   try {
     const maps = await loadGoogleMaps();
     const { Place } = await maps.importLibrary("places");
     const request = {
       fields: ["displayName", "primaryTypeDisplayName", "types", "location", "formattedAddress", "googleMapsURI", "rating", "currentOpeningHours", "utcOffsetMinutes", "priceLevel"],
-      locationRestriction: { center: currentLocation, radius: Number($("#distance").value) },
-      includedTypes: types,
+      locationRestriction: { center: criteria.location, radius: criteria.radiusMeters },
+      includedTypes: criteria.mealTypes,
       maxResultCount: 20,
       rankPreference: "DISTANCE",
     };
     const response = await Place.searchNearby(request);
-    const minPrice = Number($("#price-min").value);
-    const maxPrice = Number($("#price-max").value);
     // Place is a Maps JavaScript API class with getter properties on its prototype.
     // Object spread drops those getters, including displayName, so copy the fields
     // we use explicitly before rendering plain result objects.
@@ -345,30 +367,56 @@ async function searchNearby(autoDraw = true) {
       utcOffsetMinutes: place.utcOffsetMinutes,
       priceLevel: place.priceLevel,
       isOpenNow: isPlaceOpenNow(place),
-      distanceMeters: place.location ? distanceBetween(currentLocation, place.location) : Infinity,
+      distanceMeters: place.location ? distanceBetween(criteria.location, place.location) : Infinity,
     }))
-      .filter((place) => place.distanceMeters <= Number($("#distance").value))
-      .filter((place) => !$("#open-now-only").checked || place.isOpenNow === true)
+      .filter((place) => place.distanceMeters <= criteria.radiusMeters)
+      .filter((place) => !criteria.openNowOnly || place.isOpenNow === true)
       .filter((place) => {
         const level = priceIndex(place.priceLevel);
-        return level < 0 ? $("#unknown-price").checked : level >= minPrice && level <= maxPrice;
+        return level < 0 ? criteria.includeUnknownPrice : level >= criteria.minPriceLevel && level <= criteria.maxPriceLevel;
       })
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
+    lastSearchSignature = signature;
+    hasSearchSnapshot = true;
     renderResults();
     setStatus(places.length ? `找到 ${places.length} 間符合條件的店家。` : "沒有符合查詢條件的結果", places.length ? "success" : "");
-    if (places.length) {
-      if (autoDraw) drawRandomPlace("hero");
-      else $("#results-section").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    return true;
   } catch (error) {
     const message = error.message || "搜尋時發生錯誤，請稍後再試。";
     setStatus(message, "error");
     $("#results-section").hidden = false;
     $("#results-list").innerHTML = `<div class="empty-state">${escapeHtml(message)}</div>`;
+    return false;
   } finally {
-    button.disabled = false;
-    button.querySelector("span").textContent = autoDraw ? "抽一個" : "搜尋附近餐廳";
+    searchButtons.forEach((searchButton) => { searchButton.disabled = false; });
+    $("#search-button").querySelector("span").textContent = "抽一個";
+    $("#search-nearby-button").querySelector("span").textContent = "搜尋附近餐廳";
   }
+}
+
+async function handleSearchNearbyClick() {
+  const criteria = validatedSearchCriteria();
+  if (!criteria) return;
+  if (needsSearch(criteria) && !await searchNearby(criteria)) return;
+  $("#results-section").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function handleHomepageDrawClick() {
+  const criteria = validatedSearchCriteria();
+  if (!criteria) return;
+  if (needsSearch(criteria) && !await searchNearby(criteria)) return;
+  const button = $("#search-button");
+  const isRedraw = !$("#hero-pick").hidden;
+  if (isRedraw) {
+    button.disabled = true;
+    button.querySelector("span").textContent = "抽選中…";
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+  }
+  $("#draw-result").hidden = true;
+  const pickedPlace = drawRandomPlace();
+  if (pickedPlace) renderPickedPlace(pickedPlace, "hero");
+  button.querySelector("span").textContent = "抽一個";
+  button.disabled = false;
 }
 
 function escapeHtml(value) {
@@ -410,22 +458,50 @@ function renderResults() {
   }));
 }
 
-function drawRandomPlace(target = "shortlist") {
-  if (!places.length) return;
+function drawRandomPlace() {
+  if (!places.length) return null;
   const winnerIndex = Math.floor(Math.random() * places.length);
-  const winner = places[winnerIndex];
-  $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 再抽一次';
+  return places[winnerIndex];
+}
+
+function renderPickedPlace(winner, target = "shortlist") {
+  const winnerIndex = places.indexOf(winner);
+  if (winnerIndex < 0) return;
+  if (target === "shortlist") {
+    $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 再抽一次';
+    $("#draw-button").disabled = false;
+  }
   document.querySelectorAll(".place-card").forEach((card, index) => card.style.borderColor = index === winnerIndex ? "#9db859" : "");
   const name = escapeHtml(winner.displayName || "未命名店家");
   const category = escapeHtml(winner.primaryTypeDisplayName || "餐飲店家");
   const address = escapeHtml(winner.formattedAddress || "地址資訊未提供");
+  const price = winner.priceLevel ? escapeHtml(priceLabels[priceIndex(winner.priceLevel)] || "價位未知") : "價位未知";
+  const openStatus = winner.isOpenNow === true ? "目前營業中" : winner.isOpenNow === false ? "目前休息中" : "營業狀態未知";
+  const hours = escapeHtml(todayOpeningHours(winner));
+  const rating = Number.isFinite(winner.rating) ? `★ ${winner.rating.toFixed(1)}` : "尚無評分";
   const mapLink = winner.googleMapsURI
-    ? `<a class="draw-map-link" href="${escapeHtml(winner.googleMapsURI)}" target="_blank" rel="noopener noreferrer">在 Google Maps 查看 ↗</a>`
+    ? `<a class="maps-link" href="${escapeHtml(winner.googleMapsURI)}" target="_blank" rel="noopener noreferrer">在 Google Maps 查看 ↗</a>`
     : "";
-  const pickContent = `<span class="draw-overline">TODAY'S PICK</span><h3>${name}</h3><p>${category} · ${formatDistance(winner.distanceMeters)}</p><p>${address}</p>${mapLink}`;
+  const pickContent = `<span class="draw-overline">TODAY'S PICK</span><div class="place-top"><h3>${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(winner.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${mapLink}</div>`;
   const result = target === "hero" ? $("#hero-pick") : $("#draw-result");
   result.hidden = false;
   result.innerHTML = pickContent;
+}
+
+async function handleShortlistDrawClick() {
+  const button = $("#draw-button");
+  const isRedraw = !$("#draw-result").hidden;
+  if (isRedraw) {
+    button.disabled = true;
+    button.innerHTML = '<span aria-hidden="true">✳</span> 抽選中…';
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+  }
+  const pickedPlace = drawRandomPlace();
+  if (pickedPlace) renderPickedPlace(pickedPlace, "shortlist");
+  else {
+    button.disabled = true;
+    button.innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
+  }
 }
 
 function captureSearchState() {
@@ -461,6 +537,8 @@ function applySearchState(saved) {
 function resetForLogout() {
   currentLocation = null;
   places = [];
+  lastSearchSignature = null;
+  hasSearchSnapshot = false;
   if (mapMarker) mapMarker.map = null;
   mapMarker = null;
   $("#map-panel").hidden = true;
@@ -495,9 +573,9 @@ $("#close-map").addEventListener("click", () => { $("#map-panel").hidden = true;
 $("#distance").addEventListener("input", updateDistance);
 $("#price-min").addEventListener("input", updatePriceLabels);
 $("#price-max").addEventListener("input", updatePriceLabels);
-$("#search-button").addEventListener("click", () => searchNearby(true));
-$("#search-nearby-button").addEventListener("click", () => searchNearby(false));
-$("#draw-button").addEventListener("click", () => drawRandomPlace("shortlist"));
+$("#search-button").addEventListener("click", handleHomepageDrawClick);
+$("#search-nearby-button").addEventListener("click", handleSearchNearbyClick);
+$("#draw-button").addEventListener("click", handleShortlistDrawClick);
 $("#toggle-meals").addEventListener("click", () => {
   if (selectedMeals.size === mealGroups.length) selectedMeals.clear();
   else mealGroups.forEach((meal) => selectedMeals.add(meal.id));
