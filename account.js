@@ -92,6 +92,44 @@
     return firestore.collection(db, "users", uid, "savedSearches");
   }
 
+  function drawPreferencesRef(uid = currentUser?.uid) {
+    if (!uid) throw new Error("請先登入 Google 帳戶。");
+    return firestore.doc(db, "users", uid, "preferences", "draw");
+  }
+
+  async function getExcludedPlaceIds() {
+    await initializeFirebase();
+    if (!currentUser) throw new Error("請先登入 Google 帳戶。");
+    const snapshot = await firestore.getDoc(drawPreferencesRef());
+    if (!snapshot.exists()) return [];
+    const placeIds = snapshot.data().excludedPlaceIds;
+    return Array.isArray(placeIds) ? placeIds.filter((placeId) => typeof placeId === "string") : [];
+  }
+
+  async function setPlaceExcluded(placeId, excluded) {
+    await initializeFirebase();
+    if (!currentUser) throw new Error("請先登入 Google 帳戶。");
+    if (typeof placeId !== "string" || !placeId || typeof excluded !== "boolean") throw new Error("無效的店家抽選設定。");
+    const reference = drawPreferencesRef();
+    await firestore.runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(reference);
+      const storedIds = snapshot.exists() ? snapshot.data().excludedPlaceIds : [];
+      const excludedIds = new Set(Array.isArray(storedIds) ? storedIds.filter((id) => typeof id === "string") : []);
+      const wasExcluded = excludedIds.has(placeId);
+      if (wasExcluded === excluded) return;
+      if (excluded) excludedIds.add(placeId);
+      else excludedIds.delete(placeId);
+      if (excludedIds.size === 0 && snapshot.exists()) {
+        transaction.delete(reference);
+        return;
+      }
+      transaction.set(reference, {
+        excludedPlaceIds: [...excludedIds],
+        updatedAt: firestore.serverTimestamp(),
+      });
+    });
+  }
+
   async function getSavedSearches() {
     await initializeFirebase();
     if (!currentUser) throw new Error("請先登入 Google 帳戶。");
@@ -230,7 +268,7 @@
   async function deleteAccount() {
     await initializeFirebase();
     if (!currentUser) throw new Error("請先登入 Google 帳戶。");
-    if (!window.confirm("確定永久刪除 Chihsha 帳戶和所有搜尋條件存檔嗎？此動作無法復原。")) return false;
+    if (!window.confirm("確定永久刪除 Chihsha 帳戶、搜尋條件存檔與未加入抽選清單嗎？此動作無法復原。")) return false;
     const provider = new firebaseAuth.GoogleAuthProvider();
     await firebaseAuth.reauthenticateWithPopup(currentUser, provider);
     const collection = savedCollection();
@@ -239,6 +277,9 @@
       const snapshot = await firestore.getDoc(ref);
       if (snapshot.exists()) await firestore.deleteDoc(ref);
     }
+    const preferencesRef = drawPreferencesRef();
+    const preferencesSnapshot = await firestore.getDoc(preferencesRef);
+    if (preferencesSnapshot.exists()) await firestore.deleteDoc(preferencesRef);
     await firebaseAuth.deleteUser(currentUser);
     location.href = "index.html";
     return true;
@@ -251,6 +292,8 @@
     signIn,
     signOut,
     getSavedSearches,
+    getExcludedPlaceIds,
+    setPlaceExcluded,
     saveSearch,
     deleteSearch,
     applySearch,

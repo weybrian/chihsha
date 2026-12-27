@@ -12,6 +12,7 @@
 
 ```text
 users/{uid}/savedSearches/{slot}
+users/{uid}/preferences/draw
 ```
 
 `slot` 僅允許 `slot1`、`slot2`、`slot3`。用固定三個位置表示三個存檔槽位，避免以可任意新增的文件數量來實作上限。
@@ -34,6 +35,8 @@ users/{uid}/savedSearches/{slot}
 
 位置只在使用者明確建立或更新存檔時保存；不保存定位歷史、搜尋歷史、抽選結果、店家候選清單或 Google 個人資料副本。刪除存檔或帳戶時一併刪除上述位置。位置用於恢復該組搜尋起點，並非背景追蹤用途。
 
+`users/{uid}/preferences/draw` 保存 `excludedPlaceIds`（Place ID 字串陣列）及 `updatedAt`，不保存店家名稱、地址或其他 Places 內容。每次搜尋讀取這份文件並套用未加入狀態；重新加入時從陣列移除 ID，清單歸零時刪除文件。這樣每次搜尋讀取一份文件，但會受 Firestore 單文件 1 MiB 上限限制。
+
 Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth access token 寫入 Firestore。除非後續功能確實需要，不另存姓名、頭像或電子郵件。
 
 ## Firestore Security Rules 原則
@@ -41,6 +44,7 @@ Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth ac
 - 未登入一律拒絕存取。
 - 使用者只能讀寫路徑中 `uid` 等於 `request.auth.uid` 的資料。
 - `savedSearches` 的文件 ID 僅允許 `slot1`、`slot2`、`slot3`，由路徑結構限制最多三份。
+- `preferences` 只允許使用者讀寫自己的 `draw` 文件；欄位只包含 Place ID 清單與伺服器更新時間。
 - 驗證欄位白名單、資料型別、名稱長度、座標範圍、半徑與價位範圍；拒絕多餘欄位及不合法條件。
 - 建立時要求 `createdAt`、`updatedAt` 為伺服器時間；更新時禁止改動 `createdAt`。
 - 不設定任何公開讀寫規則。客戶端 Firebase SDK 的規則不會取代伺服器管理員 SDK 的 IAM 權限；未來若加入伺服器端程式，需另外審查 IAM。
@@ -48,12 +52,14 @@ Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth ac
 
 `firestore.rules` 與 Emulator 規則測試已建立，4 項存取控制測試通過。PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
 
+全域抽選偏好規則已加入本地 `firestore.rules`，目前尚未發布至 Firebase Production。
+
 ## 登入及帳戶刪除流程
 
 - 登入使用 Google Provider；已確認「保持登入」預設不勾選，實作時以 Firebase Auth 的 session persistence 對應核取方塊，並驗證重新載入、關閉瀏覽器及登出行為。
 - 刪除帳戶需再次確認，並要求近期重新驗證 Google 身分；Firebase Auth 對敏感操作可能要求近期登入。
 - 先列出並刪除該 UID 下最多三份搜尋條件存檔，再刪除 Firebase Authentication 帳戶。每一步回報成功／失敗；若 Auth 刪除失敗，保留登入帳戶並提示重試，避免誤稱帳戶已刪除。
-- 本資料模型只有最多三份直接子文件，不使用更深層集合；因此刪除流程明確刪除三個槽位，不依賴刪除父文件會自動遞迴清除的假設，也不需要為此加入 Cloud Functions 或第三方刪除擴充套件。
+- 刪除流程明確刪除三個搜尋條件槽位與 `preferences/draw` 文件，不依賴刪除父文件會自動遞迴清除的假設，也不需要為此加入 Cloud Functions 或第三方刪除擴充套件。
 - 帳戶刪除 UI、近期重新驗證錯誤處理及部分刪除復原需納入實作驗收。
 
 ## 費用與控制提案（啟用前重新核對）

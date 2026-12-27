@@ -345,17 +345,19 @@ async function searchNearby(criteria) {
     const maps = await loadGoogleMaps();
     const { Place } = await maps.importLibrary("places");
     const request = {
-      fields: ["displayName", "primaryTypeDisplayName", "types", "location", "formattedAddress", "googleMapsURI", "rating", "currentOpeningHours", "utcOffsetMinutes", "priceLevel"],
+      fields: ["id", "displayName", "primaryTypeDisplayName", "types", "location", "formattedAddress", "googleMapsURI", "rating", "currentOpeningHours", "utcOffsetMinutes", "priceLevel"],
       locationRestriction: { center: criteria.location, radius: criteria.radiusMeters },
       includedTypes: criteria.mealTypes,
       maxResultCount: 20,
       rankPreference: "DISTANCE",
     };
+    const excludedPlaceIds = new Set(await window.CHIHSHA_ACCOUNT.getExcludedPlaceIds());
     const response = await Place.searchNearby(request);
     // Place is a Maps JavaScript API class with getter properties on its prototype.
     // Object spread drops those getters, including displayName, so copy the fields
     // we use explicitly before rendering plain result objects.
     places = (response.places || []).map((place) => ({
+      id: place.id,
       displayName: place.displayName,
       primaryTypeDisplayName: place.primaryTypeDisplayName,
       types: place.types,
@@ -366,6 +368,7 @@ async function searchNearby(criteria) {
       currentOpeningHours: place.currentOpeningHours,
       utcOffsetMinutes: place.utcOffsetMinutes,
       priceLevel: place.priceLevel,
+      includedInDraw: !excludedPlaceIds.has(place.id),
       isOpenNow: isPlaceOpenNow(place),
       distanceMeters: place.location ? distanceBetween(criteria.location, place.location) : Infinity,
     }))
@@ -415,6 +418,7 @@ async function handleHomepageDrawClick() {
   $("#draw-result").hidden = true;
   const pickedPlace = drawRandomPlace();
   if (pickedPlace) renderPickedPlace(pickedPlace, "hero");
+  else setStatus("請至少保留一家店家參與抽選。", "error");
   button.querySelector("span").textContent = "抽一個";
   button.disabled = false;
 }
@@ -432,7 +436,7 @@ function renderResults() {
   const list = $("#results-list");
   section.hidden = false;
   $("#result-count").textContent = places.length ? `(${places.length})` : "";
-  $("#draw-button").disabled = !places.length;
+  $("#draw-button").disabled = !places.some((place) => place.includedInDraw);
   $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
@@ -453,15 +457,40 @@ function renderResults() {
     const hours = escapeHtml(todayOpeningHours(place));
     const rating = Number.isFinite(place.rating) ? `★ ${place.rating.toFixed(1)}` : "尚無評分";
     const link = place.googleMapsURI ? `<a class="maps-link" href="${escapeHtml(place.googleMapsURI)}" target="_blank" rel="noopener noreferrer">在 Google Maps 查看 ↗</a>` : "";
-    card.innerHTML = `<div class="place-top"><h3 class="place-title">${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(place.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${link}</div>`;
+    card.innerHTML = `<div class="place-top"><h3 class="place-title">${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(place.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${link}</div><button class="selection-toggle is-included" type="button" data-place-index="${index}" aria-pressed="true">已加入抽選</button>`;
     return card;
   }));
 }
 
 function drawRandomPlace() {
-  if (!places.length) return null;
-  const winnerIndex = Math.floor(Math.random() * places.length);
-  return places[winnerIndex];
+  const eligiblePlaces = places.filter((place) => place.includedInDraw);
+  if (!eligiblePlaces.length) return null;
+  const winnerIndex = Math.floor(Math.random() * eligiblePlaces.length);
+  return eligiblePlaces[winnerIndex];
+}
+
+async function togglePlaceDrawEligibility(button) {
+  const place = places[Number(button.dataset.placeIndex)];
+  if (!place?.id) {
+    setStatus("這家店目前沒有可保存的店家識別碼，請重新搜尋。", "error");
+    return;
+  }
+  const includedInDraw = !place.includedInDraw;
+  button.disabled = true;
+  try {
+    await window.CHIHSHA_ACCOUNT.setPlaceExcluded(place.id, !includedInDraw);
+    place.includedInDraw = includedInDraw;
+    button.setAttribute("aria-pressed", String(includedInDraw));
+    button.textContent = includedInDraw ? "已加入抽選" : "未加入抽選";
+    button.classList.toggle("is-included", includedInDraw);
+    const hasEligiblePlaces = places.some((item) => item.includedInDraw);
+    $("#draw-button").disabled = !hasEligiblePlaces;
+    if (!hasEligiblePlaces) setStatus("請至少保留一家店家參與抽選。", "error");
+  } catch (error) {
+    setStatus(error.message || "無法保存店家的抽選狀態，請稍後再試。", "error");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function renderPickedPlace(winner, target = "shortlist") {
@@ -501,6 +530,7 @@ async function handleShortlistDrawClick() {
   else {
     button.disabled = true;
     button.innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
+    setStatus("請至少保留一家店家參與抽選。", "error");
   }
 }
 
@@ -551,6 +581,7 @@ function resetForLogout() {
   $("#unknown-price").checked = false;
   $("#open-now-only").checked = true;
   $("#results-section").hidden = true;
+  $("#draw-button").disabled = true;
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   $("#results-list").replaceChildren();
@@ -576,6 +607,10 @@ $("#price-max").addEventListener("input", updatePriceLabels);
 $("#search-button").addEventListener("click", handleHomepageDrawClick);
 $("#search-nearby-button").addEventListener("click", handleSearchNearbyClick);
 $("#draw-button").addEventListener("click", handleShortlistDrawClick);
+$("#results-list").addEventListener("click", (event) => {
+  const toggle = event.target.closest(".selection-toggle");
+  if (toggle) togglePlaceDrawEligibility(toggle);
+});
 $("#toggle-meals").addEventListener("click", () => {
   if (selectedMeals.size === mealGroups.length) selectedMeals.clear();
   else mealGroups.forEach((meal) => selectedMeals.add(meal.id));
