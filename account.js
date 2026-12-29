@@ -150,7 +150,7 @@
     if (saveButton) saveButton.disabled = !currentUser;
     if (saveAsButton) saveAsButton.disabled = !currentUser;
     const status = $("#account-status");
-    if (status) status.textContent = currentUser ? `已登入：${currentUser.displayName || currentUser.email || "Google 帳戶"}` : "請先以 Google 帳戶登入。";
+    if (status) status.hidden = Boolean(currentUser);
     const deleteButton = $("#delete-account-button");
     if (deleteButton) deleteButton.disabled = !currentUser;
   }
