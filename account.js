@@ -276,6 +276,7 @@
     button.setAttribute("aria-label", `預設：${item.name}`);
     button.setAttribute("aria-pressed", String(item.slot === selectedSlot));
     button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
       const selected = button.getAttribute("aria-pressed") === "true";
       onChange(selected ? null : item.slot);
     });
@@ -301,7 +302,7 @@
       const buttons = new Map();
       async function changeDefault(slot) {
         if (user !== currentUser) return;
-        for (const button of buttons.values()) button.disabled = true;
+        for (const button of buttons.values()) button.setAttribute("aria-disabled", "true");
         try {
           if (slot) {
             const item = saved.find(entry => entry?.slot === slot);
@@ -315,7 +316,7 @@
         } catch (error) {
           if (user === currentUser) showPageMessage(authErrorMessage(error), true);
         } finally {
-          for (const button of buttons.values()) button.disabled = false;
+          for (const button of buttons.values()) button.removeAttribute("aria-disabled");
         }
       }
       const cards = saved.filter(Boolean).map((item) => {
