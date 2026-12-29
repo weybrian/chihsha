@@ -344,6 +344,7 @@ function needsSearch(criteria) {
 }
 
 async function searchNearby(criteria) {
+  const user = window.CHIHSHA_ACCOUNT.user;
   const searchButtons = [$("#search-button"), $("#search-nearby-button")];
   hasSearchSnapshot = false;
   const signature = JSON.stringify(criteria);
@@ -362,8 +363,11 @@ async function searchNearby(criteria) {
       maxResultCount: 20,
       rankPreference: "DISTANCE",
     };
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const excludedPlaceIds = new Set(await window.CHIHSHA_ACCOUNT.getExcludedPlaceIds());
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const response = await Place.searchNearby(request);
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     // Place is a Maps JavaScript API class with getter properties on its prototype.
     // Object spread drops those getters, including displayName, so copy the fields
     // we use explicitly before rendering plain result objects.
@@ -396,6 +400,7 @@ async function searchNearby(criteria) {
     setStatus(places.length ? `找到 ${places.length} 間符合條件的店家。` : "沒有符合查詢條件的結果", places.length ? "success" : "");
     return true;
   } catch (error) {
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const message = error.message || "搜尋時發生錯誤，請稍後再試。";
     setStatus(message, "error");
     $("#results-section").hidden = false;
@@ -590,6 +595,7 @@ function resetForLogout() {
   $("#map-panel").hidden = true;
   selectedMeals.clear();
   ["taiwan", "chinese", "japanese", "korean", "western", "southeast", "hotpot", "noodles", "fastfood", "vegetarian"].forEach((meal) => selectedMeals.add(meal));
+  $("#location-label").removeAttribute("title");
   $("#location-label").textContent = "尚未取得位置";
   $("#distance").value = "500";
   $("#price-min").value = "1";
@@ -601,6 +607,9 @@ function resetForLogout() {
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   $("#results-list").replaceChildren();
+  $("#result-count").textContent = "";
+  $("#hero-pick").replaceChildren();
+  $("#draw-result").replaceChildren();
   $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
   renderMealOptions();
   updateDistance();
@@ -611,10 +620,6 @@ function resetForLogout() {
 renderMealOptions();
 updateDistance();
 updatePriceLabels();
-$(".brand")?.addEventListener("click", (event) => {
-  event.preventDefault();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
 $("#location-button").addEventListener("click", askForLocation);
 $("#close-map").addEventListener("click", () => { $("#map-panel").hidden = true; });
 $("#distance").addEventListener("input", updateDistance);

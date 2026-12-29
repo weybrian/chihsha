@@ -10,6 +10,12 @@
 
 API 金鑰會由瀏覽器載入 Maps JavaScript API，因此必須在 Google Cloud Console 限制允許的網站來源，並只允許 Maps JavaScript API 與 Places API (New)。不要將未受限制的金鑰部署至公開網站。`config.js` 已加入 `.gitignore`。
 
+## 搜尋頁狀態與測試
+
+在同一分頁查看存檔後，按「回到搜尋頁」或瀏覽器上一頁可接續搜尋。修改預設將在下次登入或重新載入搜尋頁生效。手動選取存檔會直接載入該組條件並清除舊結果。搜尋清單只留在頁面記憶體，重新整理、關閉或登出後清除。
+
+使用 Node.js 22 與已安裝的 Google Chrome，執行 `npm ci` 後執行 `npm run test:search-state`。Playwright Core 攔截測試頁面請求並模擬 Firebase、定位及 Google Places，無需正式金鑰或啟動網站。
+
 ## Google 登入與搜尋條件存檔
 
 CHIHSHA-002 前端與 Firestore Rules 已加入。依 PO 回報，Firebase Authentication／Cloud Firestore 已啟用，Firebase Web App 設定已填入本機 `config.js`，Google 登入已啟用，Firestore 使用 Production mode。這些 Web App 設定會送至瀏覽器，不能取代 Firestore Security Rules。
