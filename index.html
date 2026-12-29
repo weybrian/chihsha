@@ -55,7 +55,15 @@
 
           <div class="location-row">
             <div class="location-copy"><span class="field-label">搜尋位置</span><span id="location-label" class="location-value">尚未取得位置</span></div>
-            <button id="location-button" class="button button-dark" type="button"><span aria-hidden="true">⌖</span> 使用目前位置</button>
+            <button id="location-button" class="button button-dark" type="button">
+              <span aria-hidden="true">
+                <svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="8" cy="8" r="5"/>
+                  <path d="M8 0v4M8 12v4M0 8h4M12 8h4"/>
+                </svg>
+              </span>
+              使用目前位置
+            </button>
           </div>
           <div id="map-panel" class="map-panel" hidden>
             <div class="map-heading"><span>點選地圖設定搜尋位置</span><button id="close-map" class="text-button" type="button">收起</button></div>
