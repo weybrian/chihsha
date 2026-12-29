@@ -222,10 +222,61 @@ test("saved cards show filter labels on both routes without horizontal overflow"
     if (reload) await page.reload();
     await page.waitForSelector(".saved-filters");
     const cards = page.locator(".saved-filters");
+    assert.equal(await cards.nth(1).locator(".saved-meal").count(), 4);
+    assert.ok(await cards.nth(1).locator(".saved-meal").evaluateAll(items => items.every(item =>
+      item.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(item).lineHeight)))));
     assert.deepEqual(await cards.first().locator("dd").allTextContents(),
       ["500 公尺", "$ 至 $$", "不限", "1 種｜台灣料理"]);
     assert.deepEqual(await cards.nth(1).locator("dd").allTextContents(),
       ["1000 公尺", "$$$ 至 $$$$（包含價位未知）", "僅限營業中", "4 種｜台灣料理、日式料理、火鍋／燒烤、甜點／烘焙／冰品"]);
     assert.ok(await cards.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth && item.getBoundingClientRect().right <= innerWidth)));
   }
+});
+
+test("responsive layout keeps the heading, actions and long saved names inside the viewport", async t => {
+  const { page } = await mockPage(t, 320);
+  await page.evaluate(() => {
+    document.querySelector("#planner-title").textContent = "W".repeat(40);
+    document.querySelector("#account-button").textContent = "Google 登入";
+  });
+  for (const width of [320, 349, 350, 375, 390, 650, 651, 768, 1440]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const title = document.querySelector(".home-intro h1");
+      return {
+        noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        oneLine: title.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(title).lineHeight)),
+        headingVisible: box("#planner-title").bottom <= innerHeight,
+        topbarFits: box("#account-button").right <= box(".topbar").right + 1 &&
+          box(".saved-search-link").left > box(".brand").right,
+        buttonsFit: box("#search-nearby-button").right < box(".planner").right,
+        touchTargets: [".meal-chip", ".saved-search-link", "#search-nearby-button", "#location-button"]
+          .every(selector => box(selector).height >= 44),
+        tracksAligned: innerWidth <= 650 || box("#distance").top === box(".dual-range").top,
+      };
+    });
+    for (const [check, ok] of Object.entries(layout)) assert.ok(ok, width + "px " + check);
+  }
+});
+
+test("both price handles and distance slider can be dragged", async t => {
+  const { page } = await mockPage(t, 390);
+  const drag = async (selector, start, end) => {
+    const input = page.locator(selector);
+    await input.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await input.boundingBox();
+    const position = fraction => x + 11 + (width - 22) * fraction;
+    await page.mouse.move(position(start), y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(position(end), y + height / 2, { steps: 8 });
+    await page.mouse.up();
+  };
+  await drag("#price-max", 1 / 3, 1);
+  await drag("#price-min", 0, 1 / 3);
+  await drag("#distance", 1 / 11, 1);
+  assert.equal(await page.textContent("#price-min-label"), "$$");
+  assert.equal(await page.textContent("#price-max-label"), "$$$$");
+  assert.equal(await page.textContent("#distance-output"), "3 公里");
 });
