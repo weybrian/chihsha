@@ -580,7 +580,7 @@ function applySearchState(saved) {
 
 function resetForLogout() {
   locationVersion++;
-  $("#planner-title").textContent = "初始值";
+  $("#planner-title").textContent = "搜尋條件";
   currentLocation = null;
   places = [];
   lastSearchSignature = null;
