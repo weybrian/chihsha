@@ -323,6 +323,30 @@ function validatedSearchCriteria() {
   return captureSearchCriteria(types);
 }
 
+const emptySearchMessage = "沒有符合查詢條件的結果";
+const noEligibleMessage = "請至少保留一家店家參與抽選。";
+
+function showSearchSummary() {
+  if (!places.length) return setStatus(emptySearchMessage);
+  if (!places.some(place => place.includedInDraw)) return setStatus(noEligibleMessage, "error");
+  setStatus(`找到 ${places.length} 間符合條件的店家。`, "success");
+}
+
+function nearbyErrorMessage(error) {
+  const code = error?.code ?? error?.status;
+  if (["REQUEST_DENIED", "PERMISSION_DENIED", "UNAUTHENTICATED", 401, 403].includes(code)) {
+    return "附近搜尋授權失敗，請聯絡網站管理員。";
+  }
+  // A rate limit alone does not identify the quota period.
+  const message = error?.message || "";
+  const quotaError = ["RESOURCE_EXHAUSTED", "OVER_QUERY_LIMIT", 429].includes(code);
+  if (quotaError && /\b(daily|per day)\b/i.test(message) &&
+      /\b(quota|limit) (?:has been )?(exceeded|exhausted|reached)\b/i.test(message)) {
+    return "今日附近搜尋額度已達上限，配額重設後可再試。";
+  }
+  return "附近搜尋暫時無法使用，請稍後再試。";
+}
+
 function needsSearch(criteria) {
   return !hasSearchSnapshot || JSON.stringify(criteria) !== lastSearchSignature;
 }
@@ -350,7 +374,12 @@ async function searchNearby(criteria) {
     if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const excludedPlaceIds = new Set(await window.CHIHSHA_ACCOUNT.getExcludedPlaceIds());
     if (user !== window.CHIHSHA_ACCOUNT.user) return false;
-    const response = await Place.searchNearby(request);
+    let response;
+    try {
+      response = await Place.searchNearby(request);
+    } catch (error) {
+      throw new Error(nearbyErrorMessage(error));
+    }
     if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     // Place is a Maps JavaScript API class with getter properties on its prototype.
     // Object spread drops those getters, including displayName, so copy the fields
@@ -381,7 +410,7 @@ async function searchNearby(criteria) {
     lastSearchSignature = signature;
     hasSearchSnapshot = true;
     renderResults();
-    setStatus(places.length ? `找到 ${places.length} 間符合條件的店家。` : "沒有符合查詢條件的結果", places.length ? "success" : "");
+    showSearchSummary();
     return true;
   } catch (error) {
     if (user !== window.CHIHSHA_ACCOUNT.user) return false;
@@ -408,8 +437,9 @@ async function handleHomepageDrawClick() {
   const criteria = validatedSearchCriteria();
   if (!criteria) return;
   if (needsSearch(criteria) && !await searchNearby(criteria)) return;
+  const result = $("#hero-pick");
   const button = $("#search-button");
-  const isRedraw = !$("#hero-pick").hidden;
+  const isRedraw = !result.hidden && result.hasAttribute("data-place-id");
   if (isRedraw) {
     button.disabled = true;
     button.querySelector("span").textContent = "抽選中…";
@@ -418,7 +448,12 @@ async function handleHomepageDrawClick() {
   $("#draw-result").hidden = true;
   const pickedPlace = drawRandomPlace();
   if (pickedPlace) renderPickedPlace(pickedPlace, "hero");
-  else setStatus("請至少保留一家店家參與抽選。", "error");
+  else {
+    delete result.dataset.placeId;
+    result.textContent = places.length ? noEligibleMessage : emptySearchMessage;
+    result.hidden = false;
+    showSearchSummary();
+  }
   button.querySelector("span").textContent = "抽一個";
   button.disabled = false;
 }
@@ -431,6 +466,12 @@ function formatDistance(meters) {
   return meters < 1000 ? `${Math.round(meters)} 公尺` : `${(meters / 1000).toFixed(1)} 公里`;
 }
 
+function updateSelectionButton(button, included) {
+  button.setAttribute("aria-pressed", String(included));
+  button.textContent = included ? "已加入抽選" : "未加入抽選";
+  button.classList.toggle("is-included", included);
+}
+
 function renderResults() {
   const section = $("#results-section");
   const list = $("#results-list");
@@ -441,7 +482,7 @@ function renderResults() {
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   if (!places.length) {
-    list.innerHTML = '<div class="empty-state">沒有符合查詢條件的結果</div>';
+    list.innerHTML = `<div class="empty-state">${emptySearchMessage}</div>`;
     return;
   }
   list.replaceChildren(...places.map((place, index) => {
@@ -457,7 +498,8 @@ function renderResults() {
     const hours = escapeHtml(todayOpeningHours(place));
     const rating = Number.isFinite(place.rating) ? `★ ${place.rating.toFixed(1)}` : "尚無評分";
     const link = place.googleMapsURI ? `<a class="maps-link" href="${escapeHtml(place.googleMapsURI)}" target="_blank" rel="noopener noreferrer">在 Google Maps 查看 ↗</a>` : "";
-    card.innerHTML = `<div class="place-top"><h3 class="place-title">${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(place.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${link}</div><button class="selection-toggle is-included" type="button" data-place-index="${index}" aria-pressed="true">已加入抽選</button>`;
+    card.innerHTML = `<div class="place-top"><h3 class="place-title">${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(place.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${link}</div><button class="selection-toggle" type="button" data-place-index="${index}"></button>`;
+    updateSelectionButton(card.querySelector(".selection-toggle"), place.includedInDraw);
     return card;
   }));
 }
@@ -479,13 +521,32 @@ async function togglePlaceDrawEligibility(button) {
   button.disabled = true;
   try {
     await window.CHIHSHA_ACCOUNT.setPlaceExcluded(place.id, !includedInDraw);
+    if (!places.includes(place)) return;
     place.includedInDraw = includedInDraw;
-    button.setAttribute("aria-pressed", String(includedInDraw));
-    button.textContent = includedInDraw ? "已加入抽選" : "未加入抽選";
-    button.classList.toggle("is-included", includedInDraw);
+    if (!includedInDraw) {
+      button.closest(".place-card").style.borderColor = "";
+      for (const result of [$("#hero-pick"), $("#draw-result")]) {
+        if (result.dataset.placeId !== place.id) continue;
+        result.hidden = true;
+        result.replaceChildren();
+        delete result.dataset.placeId;
+        if (result.id === "draw-result") {
+          $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
+        }
+      }
+    }
+    updateSelectionButton(button, includedInDraw);
     const hasEligiblePlaces = places.some((item) => item.includedInDraw);
     $("#draw-button").disabled = !hasEligiblePlaces;
-    if (!hasEligiblePlaces) setStatus("請至少保留一家店家參與抽選。", "error");
+    if (!hasEligiblePlaces) setStatus(noEligibleMessage, "error");
+    else {
+      const result = $("#hero-pick");
+      if (result.textContent === noEligibleMessage) {
+        result.hidden = true;
+        result.replaceChildren();
+      }
+      if ($("#status-message").textContent === noEligibleMessage) showSearchSummary();
+    }
   } catch (error) {
     setStatus(error.message || "無法保存店家的抽選狀態，請稍後再試。", "error");
   } finally {
@@ -513,6 +574,7 @@ function renderPickedPlace(winner, target = "shortlist") {
     : "";
   const pickContent = `<span class="draw-overline">TODAY'S PICK</span><div class="place-top"><h3>${name}</h3><span class="place-price">${price}</span></div><div class="place-meta"><span class="tag">${category}</span><span class="tag">${formatDistance(winner.distanceMeters)}</span></div><p class="place-address">${address}</p><div class="place-bottom"><span class="place-hours"><span>${openStatus}</span><span>今日 ${hours}</span><span class="place-rating">${rating}</span></span>${mapLink}</div>`;
   const result = target === "hero" ? $("#hero-pick") : $("#draw-result");
+  result.dataset.placeId = winner.id;
   result.hidden = false;
   result.innerHTML = pickContent;
 }
@@ -530,7 +592,7 @@ async function handleShortlistDrawClick() {
   else {
     button.disabled = true;
     button.innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
-    setStatus("請至少保留一家店家參與抽選。", "error");
+    setStatus(noEligibleMessage, "error");
   }
 }
 

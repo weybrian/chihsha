@@ -166,6 +166,7 @@ footer span:last-child{font-size:12px;letter-spacing:.12em}
   .home-intro{--heading-height:58px}
 }
 .hero-pick{width:min(100%,520px);margin:18px auto 0;text-align:left}
+.hero-pick:not([data-place-id]){text-align:center}
 .draw-result .place-address{margin-bottom:12px}
 .selection-toggle{min-height:var(--control-height);width:100%;margin-top:13px;padding:8px 10px;border:1px solid #dce2cc;border-radius:7px;background:#f0f5df;color:#536b25;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
 .selection-toggle:not(.is-included){background:#f5f4f0;border-color:#e1e0d8;color:var(--muted)}

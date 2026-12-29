@@ -280,3 +280,100 @@ test("both price handles and distance slider can be dragged", async t => {
   assert.equal(await page.textContent("#price-max-label"), "$$$$");
   assert.equal(await page.textContent("#distance-output"), "3 公里");
 });
+
+test("home draw keeps the empty search message even on a cached retry", async t => {
+  const { page, searches } = await mockPage(t, 390);
+  const alignment = () => page.locator("#hero-pick").evaluate(el => getComputedStyle(el).textAlign);
+  await page.check("#open-now-only");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.click("#search-button");
+    await page.waitForSelector("#search-button:enabled");
+    assert.equal(await page.innerText("#status-message"), "沒有符合查詢條件的結果");
+    assert.equal(await page.isVisible("#hero-pick"), true);
+    assert.equal(await page.innerText("#hero-pick"), "沒有符合查詢條件的結果");
+    assert.equal(await alignment(), "center");
+    assert.equal(await page.innerText("#results-list"), "沒有符合查詢條件的結果");
+  }
+  assert.equal(searches(), 1);
+  await page.uncheck("#open-now-only");
+  await page.click("#search-button");
+  await page.waitForSelector("#hero-pick h3");
+  assert.doesNotMatch(await page.innerText("#hero-pick"), /沒有符合/);
+  assert.equal(await alignment(), "left");
+  assert.equal(searches(), 2);
+});
+
+test("excluding the winner clears the pick and rejoining clears the warning", async t => {
+  const { page } = await mockPage(t, 390);
+  await page.click("#search-button");
+  const winner = await page.innerText("#hero-pick h3");
+  await page.locator(".place-card").filter({ hasText: winner }).locator(".selection-toggle").click();
+  await page.waitForSelector('.selection-toggle[aria-pressed="false"]');
+  assert.equal(await page.isVisible("#hero-pick"), false);
+  for (const button of await page.locator(".selection-toggle").all()) {
+    if (await button.getAttribute("aria-pressed") === "true") await button.click();
+  }
+  await page.waitForSelector("#draw-button:disabled");
+  assert.match(await page.innerText("#status-message"), /至少保留/);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 1280) await page.press("#distance", "End");
+    await page.click("#search-button");
+    await page.waitForSelector("#search-button:enabled");
+    assert.equal(await page.locator(".place-card").count(), 5);
+    assert.equal(await page.isVisible("#hero-pick"), true);
+    assert.equal(await page.innerText("#hero-pick"), "請至少保留一家店家參與抽選。");
+    assert.equal(await page.locator("#hero-pick").evaluate(el => getComputedStyle(el).textAlign), "center");
+  }
+  await page.locator(".selection-toggle").first().click();
+  await page.waitForSelector("#draw-button:enabled");
+  assert.equal(await page.isVisible("#hero-pick"), false);
+  await page.click("#search-button");
+  assert.equal(await page.innerText("#hero-pick h3"), "店家0");
+  await page.click("#draw-button");
+  assert.equal(await page.innerText("#draw-result h3"), "店家0");
+  assert.doesNotMatch(await page.innerText("#status-message"), /至少保留/);
+  await page.locator(".selection-toggle").first().click();
+  await page.waitForSelector("#draw-button:disabled");
+  assert.equal(await page.isVisible("#draw-result"), false);
+});
+
+test("only explicit daily Nearby Search exhaustion shows the daily warning", async t => {
+  const { page } = await mockPage(t, 1280);
+  await page.click("#search-nearby-button");
+  await page.waitForSelector(".place-card");
+  await page.press("#distance", "End");
+  for (const [code, message, expected] of [
+    ["RESOURCE_EXHAUSTED", "Quota exceeded for quota limit 'SearchNearby requests per day'", "今日附近搜尋額度已達上限，配額重設後可再試。"],
+    ["RESOURCE_EXHAUSTED", "Quota exceeded for requests per minute", "附近搜尋暫時無法使用，請稍後再試。"],
+    ["OVER_QUERY_LIMIT", "Too many requests", "附近搜尋暫時無法使用，請稍後再試。"],
+    ["REQUEST_DENIED", "API key invalid", "附近搜尋授權失敗，請聯絡網站管理員。"],
+    ["PERMISSION_DENIED", "Billing disabled", "附近搜尋授權失敗，請聯絡網站管理員。"],
+  ]) {
+    await page.evaluate(({ code, message }) => {
+      window.google.maps.importLibrary = async () => ({ Place: {
+        async searchNearby() { throw Object.assign(new Error(message), { code }); }
+      } });
+    }, { code, message });
+    await page.click("#search-nearby-button");
+    await page.waitForSelector("#search-nearby-button:enabled");
+    assert.equal(await page.innerText("#status-message"), expected);
+    assert.equal(await page.innerText("#results-list"), expected);
+  }
+});
+
+test("a changed search displays saved exclusions and allows rejoining", async t => {
+  const { page } = await mockPage(t, 390);
+  await page.click("#search-nearby-button");
+  await page.locator(".selection-toggle").first().click();
+  await page.waitForSelector('.selection-toggle[aria-pressed="false"]');
+  await page.press("#distance", "End");
+  await page.click("#search-nearby-button");
+  await page.waitForSelector("#search-nearby-button:enabled");
+  const first = page.locator(".selection-toggle").first();
+  assert.equal(await first.innerText(), "未加入抽選");
+  assert.equal(await first.getAttribute("aria-pressed"), "false");
+  await first.click();
+  await page.waitForSelector('.selection-toggle[data-place-index="0"][aria-pressed="true"]');
+});
