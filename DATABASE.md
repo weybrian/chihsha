@@ -39,18 +39,24 @@ users/{uid}/preferences/draw
 
 Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth access token 寫入 Firestore。除非後續功能確實需要，不另存姓名、頭像或電子郵件。
 
+## CHIHSHA-004 預設搜尋條件
+
+每個帳戶使用一份可選的 `users/{uid}/preferences/defaultSearch`。僅保存 `slot` 和該存檔原始的 `createdAt` 時間戳，不複製位置或篩選資料。規則核對目標文件，讀取時再次比對建立時間，避免重用空位時誤套舊偏好。切換時覆寫同一份偏好，取消時刪除。刪除存檔時用交易一併清除對應偏好，刪除帳戶時也須清除偏好。
+
+一般登入首頁和存檔頁各增加一次偏好讀取，有預設時首頁再讀該存檔。設定時寫入一份偏好，規則驗證也可能增加讀取。無須遷移既有資料。正式環境須先發布新規則再更新前端，回退時先還原前端。
+
 ## Firestore Security Rules 原則
 
 - 未登入一律拒絕存取。
 - 使用者只能讀寫路徑中 `uid` 等於 `request.auth.uid` 的資料。
 - `savedSearches` 的文件 ID 僅允許 `slot1`、`slot2`、`slot3`，由路徑結構限制最多三份。
-- `preferences` 只允許使用者讀寫自己的 `draw` 文件；欄位只包含 Place ID 清單與伺服器更新時間。
+- `preferences` 只允許本人按文件讀寫 `draw` 與 `defaultSearch`，禁止列舉。
 - 驗證欄位白名單、資料型別、名稱長度、座標範圍、半徑與價位範圍；拒絕多餘欄位及不合法條件。
 - 建立時要求 `createdAt`、`updatedAt` 為伺服器時間；更新時禁止改動 `createdAt`。
 - 不設定任何公開讀寫規則。客戶端 Firebase SDK 的規則不會取代伺服器管理員 SDK 的 IAM 權限；未來若加入伺服器端程式，需另外審查 IAM。
 - 上線前以 Firebase Emulator Suite 撰寫規則測試，涵蓋未登入、跨帳戶讀寫、非法欄位、無效座標、無效價位及三個槽位限制。
 
-`firestore.rules` 與 Emulator 規則測試已建立，4 項存取控制測試通過。PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
+`firestore.rules` 與 Emulator 規則測試已建立，6 項本機存取控制測試通過，CHIHSHA-004 新規則已於 2026-12-29 發布並讀回核對，與 `a2fa6ac` 一致。新版規則集為 `c9f76353-bc22-4774-9b3f-4e05531feb16`，回復可使用前版 `b5906b5c-3d83-4080-a054-c9230ce4a248`（對應 `00662a4`）。先前 PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
 
 全域抽選偏好規則已發布至 Firebase Production；目前只允許帳戶讀寫自己的 `preferences/draw` 文件。
 

@@ -43,6 +43,15 @@ service cloud.firestore {
       allow delete: if owns(userId) && validSlot(slot);
     }
 
+    match /users/{userId}/preferences/defaultSearch {
+      allow get, delete: if owns(userId);
+      allow create, update: if owns(userId)
+        && request.resource.data.keys().hasOnly(['slot', 'createdAt'])
+        && validSlot(request.resource.data.slot)
+        && request.resource.data.createdAt is timestamp
+        && getAfter(/databases/$(database)/documents/users/$(userId)/savedSearches/$(request.resource.data.slot)).data.createdAt == request.resource.data.createdAt;
+    }
+
     match /users/{userId}/preferences/{preferenceId} {
       allow get: if owns(userId) && preferenceId == 'draw';
       allow list: if false;

@@ -48,21 +48,20 @@
           throw new Error("Firebase SDK 載入失敗，請檢查網路連線。");
         }
         firebaseAuth.onAuthStateChanged(auth, (user) => {
-          const wasSignedIn = Boolean(currentUser);
+          const previous = currentUser;
           currentUser = user;
+          if (previous && previous.uid !== user?.uid) {
+            editingSlot = editingName = null;
+            window.CHIHSHA_APP?.resetForLogout();
+            window.CHIHSHA_LOADING?.locationReady();
+            $("#saved-search-list")?.replaceChildren();
+            showPageMessage("");
+          }
           updateAccountUI();
           finishSavedPageStartup();
           window.CHIHSHA_LOADING?.authReady();
-          if (wasSignedIn && !user) window.CHIHSHA_APP?.resetForLogout();
-          if (user && location.pathname.endsWith("saved-searches.html")) renderSavedSearches();
-          const homePage = location.pathname.endsWith("index.html") || location.pathname.endsWith("/");
-          const params = new URLSearchParams(location.search);
-          if (user && homePage && (params.has("edit") || params.has("apply"))) {
-            loadSavedSearch(params.get("edit") || params.get("apply"))
-              .finally(() => window.CHIHSHA_LOADING?.locationReady());
-          } else if (!user && homePage && (params.has("edit") || params.has("apply"))) {
-            window.CHIHSHA_LOADING?.locationReady();
-          }
+          if (user && $("#saved-search-list")) renderSavedSearches();
+          if (window.CHIHSHA_APP && !(previous && !user)) restoreSearch(user);
         });
       })();
     }
@@ -107,6 +106,14 @@
   function savedCollection(uid = currentUser?.uid) {
     if (!uid) throw new Error("請先登入 Google 帳戶。");
     return firestore.collection(db, "users", uid, "savedSearches");
+  }
+
+  function defaultRef(uid) {
+    return firestore.doc(db, "users", uid, "preferences", "defaultSearch");
+  }
+
+  function matchesDefault(item, preference) {
+    return !!item && item.slot === preference?.slot && item.createdAt.isEqual(preference.createdAt);
   }
 
   function drawPreferencesRef(uid = currentUser?.uid) {
@@ -202,7 +209,14 @@
     await initializeFirebase();
     if (!currentUser || !["slot1", "slot2", "slot3"].includes(slot)) throw new Error("無效的搜尋條件存檔。");
     if (!window.confirm("確定刪除這組搜尋條件存檔嗎？此動作無法復原。")) return false;
-    await firestore.deleteDoc(firestore.doc(savedCollection(), slot));
+    const uid = currentUser.uid;
+    const preference = defaultRef(uid);
+    const search = firestore.doc(savedCollection(uid), slot);
+    await firestore.runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(preference);
+      if (snapshot.data()?.slot === slot) transaction.delete(preference);
+      transaction.delete(search);
+    });
     return true;
   }
 
@@ -223,22 +237,88 @@
     status.className = `status-message ${tone}`.trim();
   }
 
-  async function loadSavedSearch(slot) {
-    if (!["slot1", "slot2", "slot3"].includes(slot)) return;
+  async function restoreSearch(user) {
+    const params = new URLSearchParams(location.search);
+    const explicit = params.get("edit") || params.get("apply");
     try {
-      const saved = await getSavedSearches();
-      const item = saved[Number(slot.slice(-1)) - 1];
-      if (!item) return setStatusMessage("找不到這組搜尋條件存檔。", "error");
-      await applySearch(item, slot);
-    } catch (error) { setStatusMessage(authErrorMessage(error), "error"); }
+      if (user) {
+        const preference = explicit ? null : (await firestore.getDoc(defaultRef(user.uid))).data();
+        const slot = explicit || preference?.slot;
+        if (["slot1", "slot2", "slot3"].includes(slot)) {
+          const snapshot = await firestore.getDoc(firestore.doc(savedCollection(user.uid), slot));
+          if (user !== currentUser) return;
+          const item = snapshot.exists() ? { ...snapshot.data(), slot } : null;
+          if (item && (explicit || matchesDefault(item, preference))) {
+            await applySearch(item, slot);
+            if (explicit) history.replaceState(null, "", location.pathname);
+            return;
+          }
+          if (explicit) setStatusMessage("找不到這組搜尋條件存檔。", "error");
+        }
+      }
+    } catch (error) {
+      if (user === currentUser) setStatusMessage(authErrorMessage(error), "error");
+    } finally {
+      if (user === currentUser) window.CHIHSHA_APP.ensureLocation();
+    }
+  }
+
+  // Back/forward cache can restore a page with an obsolete selection.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
+
+  function createDefaultButton(item, selectedSlot, onChange) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button saved-default-button";
+    button.textContent = "預設";
+    button.setAttribute("aria-label", `預設：${item.name}`);
+    button.setAttribute("aria-pressed", String(item.slot === selectedSlot));
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      const selected = button.getAttribute("aria-pressed") === "true";
+      onChange(selected ? null : item.slot);
+    });
+    return button;
   }
 
   async function renderSavedSearches() {
     const list = $("#saved-search-list");
     if (!list || !currentUser) return;
+    const user = currentUser;
     list.textContent = "載入中…";
     try {
-      const saved = await getSavedSearches();
+      const preferenceRef = defaultRef(user.uid);
+      const [saved, preference] = await Promise.all([
+        getSavedSearches(),
+        firestore.getDoc(preferenceRef).catch(() => {
+          if (user === currentUser) showPageMessage("無法讀取預設設定，請重新整理後再試。", true);
+          return null;
+        }),
+      ]);
+      if (user !== currentUser) return;
+      const selectedSlot = saved.find(item => matchesDefault(item, preference?.data()))?.slot;
+      const buttons = new Map();
+      async function changeDefault(slot) {
+        if (user !== currentUser) return;
+        for (const button of buttons.values()) button.setAttribute("aria-disabled", "true");
+        try {
+          if (slot) {
+            const item = saved.find(entry => entry?.slot === slot);
+            await firestore.setDoc(preferenceRef, { slot, createdAt: item.createdAt });
+          } else {
+            await firestore.deleteDoc(preferenceRef);
+          }
+          if (user !== currentUser) return;
+          for (const [key, button] of buttons) button.setAttribute("aria-pressed", String(key === slot));
+          showPageMessage(slot ? "已設定預設搜尋條件。" : "已取消預設，下次將使用初始值。");
+        } catch (error) {
+          if (user === currentUser) showPageMessage(authErrorMessage(error), true);
+        } finally {
+          for (const button of buttons.values()) button.removeAttribute("aria-disabled");
+        }
+      }
       const cards = saved.filter(Boolean).map((item) => {
         const card = document.createElement("article");
         card.className = "saved-card";
@@ -266,7 +346,10 @@
           if (event.target.closest("a, button")) return;
           window.location.href = open.href;
         });
-        actions.append(remove);
+        const toggle = createDefaultButton(item, selectedSlot, changeDefault);
+        toggle.disabled = !preference;
+        buttons.set(item.slot, toggle);
+        actions.append(toggle, remove);
         card.append(open, actions);
         return card;
       });
@@ -295,6 +378,7 @@
     const provider = new firebaseAuth.GoogleAuthProvider();
     await firebaseAuth.reauthenticateWithPopup(currentUser, provider);
     const collection = savedCollection();
+    await firestore.deleteDoc(defaultRef(currentUser.uid));
     for (const slot of ["slot1", "slot2", "slot3"]) {
       const ref = firestore.doc(collection, slot);
       const snapshot = await firestore.getDoc(ref);
@@ -404,10 +488,6 @@
           editingName = name.value.normalize("NFC").trim();
           const plannerTitle = $("#planner-title");
           if (plannerTitle) plannerTitle.textContent = editingName;
-          const url = new URL(window.location.href);
-          url.searchParams.set("edit", savedSlot);
-          url.searchParams.delete("apply");
-          window.history.replaceState(null, "", url);
           setStatusMessage("已另存為新的搜尋條件。", "success");
         }
       } catch (error) {
@@ -479,14 +559,12 @@
       setStatusMessage(authErrorMessage(error), "error");
       finishSavedPageStartup("無法確認登入狀態");
       window.CHIHSHA_LOADING?.authReady();
-      const params = new URLSearchParams(location.search);
-      if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
+      window.CHIHSHA_APP?.ensureLocation();
     });
   } else {
     setStatusMessage("尚未設定 Firebase Web App 資訊。", "error");
     finishSavedPageStartup("登入服務尚未設定");
     window.CHIHSHA_LOADING?.authReady();
-    const params = new URLSearchParams(location.search);
-    if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
+    window.CHIHSHA_APP?.ensureLocation();
   }
 })();
