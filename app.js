@@ -323,10 +323,11 @@ function validatedSearchCriteria() {
   return captureSearchCriteria(types);
 }
 
+const emptySearchMessage = "沒有符合查詢條件的結果";
 const noEligibleMessage = "請至少保留一家店家參與抽選。";
 
 function showSearchSummary() {
-  if (!places.length) return setStatus("沒有符合查詢條件的結果");
+  if (!places.length) return setStatus(emptySearchMessage);
   if (!places.some(place => place.includedInDraw)) return setStatus(noEligibleMessage, "error");
   setStatus(`找到 ${places.length} 間符合條件的店家。`, "success");
 }
@@ -436,7 +437,13 @@ async function handleHomepageDrawClick() {
   const criteria = validatedSearchCriteria();
   if (!criteria) return;
   if (needsSearch(criteria) && !await searchNearby(criteria)) return;
-  if (!places.length) return showSearchSummary();
+  if (!places.length) {
+    const result = $("#hero-pick");
+    delete result.dataset.placeId;
+    result.textContent = emptySearchMessage;
+    result.hidden = false;
+    return showSearchSummary();
+  }
   const button = $("#search-button");
   const isRedraw = !$("#hero-pick").hidden;
   if (isRedraw) {
@@ -476,7 +483,7 @@ function renderResults() {
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   if (!places.length) {
-    list.innerHTML = '<div class="empty-state">沒有符合查詢條件的結果</div>';
+    list.innerHTML = `<div class="empty-state">${emptySearchMessage}</div>`;
     return;
   }
   list.replaceChildren(...places.map((place, index) => {

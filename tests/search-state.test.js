@@ -288,9 +288,16 @@ test("home draw keeps the empty search message even on a cached retry", async t 
     await page.click("#search-button");
     await page.waitForSelector("#search-button:enabled");
     assert.equal(await page.innerText("#status-message"), "沒有符合查詢條件的結果");
-    assert.equal(await page.isVisible("#hero-pick"), false);
+    assert.equal(await page.isVisible("#hero-pick"), true);
+    assert.equal(await page.innerText("#hero-pick"), "沒有符合查詢條件的結果");
+    assert.equal(await page.innerText("#results-list"), "沒有符合查詢條件的結果");
   }
   assert.equal(searches(), 1);
+  await page.uncheck("#open-now-only");
+  await page.click("#search-button");
+  await page.waitForSelector("#hero-pick h3");
+  assert.doesNotMatch(await page.innerText("#hero-pick"), /沒有符合/);
+  assert.equal(searches(), 2);
 });
 
 test("excluding the winner clears the pick and rejoining clears the warning", async t => {
