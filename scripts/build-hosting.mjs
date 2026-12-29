@@ -11,6 +11,7 @@ const publicFiles = [
   "index.html",
   "saved-searches.html",
   "styles.css",
+  "search-filters.js",
   "app.js",
   "account.js",
   "config.js",

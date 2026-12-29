@@ -1,20 +1,4 @@
 const $ = (selector) => document.querySelector(selector);
-const priceLabels = ["免費服務", "$", "$$", "$$$", "$$$$"];
-const priceValues = ["FREE", "INEXPENSIVE", "MODERATE", "EXPENSIVE", "VERY_EXPENSIVE"];
-const mealGroups = [
-  { id: "taiwan", label: "台灣料理", types: ["taiwanese_restaurant"] },
-  { id: "chinese", label: "中式料理", types: ["chinese_restaurant"] },
-  { id: "japanese", label: "日式料理", types: ["japanese_restaurant", "sushi_restaurant", "ramen_restaurant"] },
-  { id: "korean", label: "韓式料理", types: ["korean_restaurant"] },
-  { id: "western", label: "西式料理", types: ["american_restaurant", "italian_restaurant", "french_restaurant", "greek_restaurant", "pizza_restaurant", "hamburger_restaurant"] },
-  { id: "southeast", label: "東南亞料理", types: ["thai_restaurant", "vietnamese_restaurant", "indonesian_restaurant", "malaysian_restaurant"] },
-  { id: "hotpot", label: "火鍋／燒烤", types: ["hot_pot_restaurant", "barbecue_restaurant", "korean_barbecue_restaurant", "steak_house"] },
-  { id: "noodles", label: "麵食／小吃", types: ["noodle_shop", "ramen_restaurant", "sandwich_shop", "snack_bar"] },
-  { id: "fastfood", label: "速食／漢堡", types: ["fast_food_restaurant", "hamburger_restaurant"] },
-  { id: "cafe", label: "咖啡／飲料", types: ["cafe", "coffee_shop", "tea_house", "juice_shop"] },
-  { id: "dessert", label: "甜點／烘焙／冰品", types: ["bakery", "ice_cream_shop", "dessert_shop"] },
-  { id: "vegetarian", label: "素食／蔬食", types: ["vegetarian_restaurant", "vegan_restaurant"] },
-];
 const selectedMeals = new Set(["taiwan", "chinese", "japanese", "korean", "western", "southeast", "hotpot", "noodles", "fastfood", "vegetarian"]);
 let currentLocation = null;
 let places = [];
@@ -344,6 +328,7 @@ function needsSearch(criteria) {
 }
 
 async function searchNearby(criteria) {
+  const user = window.CHIHSHA_ACCOUNT.user;
   const searchButtons = [$("#search-button"), $("#search-nearby-button")];
   hasSearchSnapshot = false;
   const signature = JSON.stringify(criteria);
@@ -362,8 +347,11 @@ async function searchNearby(criteria) {
       maxResultCount: 20,
       rankPreference: "DISTANCE",
     };
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const excludedPlaceIds = new Set(await window.CHIHSHA_ACCOUNT.getExcludedPlaceIds());
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const response = await Place.searchNearby(request);
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     // Place is a Maps JavaScript API class with getter properties on its prototype.
     // Object spread drops those getters, including displayName, so copy the fields
     // we use explicitly before rendering plain result objects.
@@ -396,6 +384,7 @@ async function searchNearby(criteria) {
     setStatus(places.length ? `找到 ${places.length} 間符合條件的店家。` : "沒有符合查詢條件的結果", places.length ? "success" : "");
     return true;
   } catch (error) {
+    if (user !== window.CHIHSHA_ACCOUNT.user) return false;
     const message = error.message || "搜尋時發生錯誤，請稍後再試。";
     setStatus(message, "error");
     $("#results-section").hidden = false;
@@ -566,9 +555,9 @@ function applySearchState(saved) {
   const { location, filters } = saved;
   setLocation({ lat: location.latitude, lng: location.longitude }, `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`);
   $("#distance").value = String(filters.radiusMeters);
-  const minPriceLevel = Math.max(1, Number(filters.minPriceLevel));
+  const [minPriceLevel, maxPriceLevel] = savedPriceRange(filters);
   $("#price-min").value = String(minPriceLevel);
-  $("#price-max").value = String(Math.max(minPriceLevel, Number(filters.maxPriceLevel)));
+  $("#price-max").value = String(maxPriceLevel);
   $("#unknown-price").checked = filters.includeUnknownPrice;
   $("#open-now-only").checked = filters.openNowOnly;
   selectedMeals.clear();
@@ -590,6 +579,7 @@ function resetForLogout() {
   $("#map-panel").hidden = true;
   selectedMeals.clear();
   ["taiwan", "chinese", "japanese", "korean", "western", "southeast", "hotpot", "noodles", "fastfood", "vegetarian"].forEach((meal) => selectedMeals.add(meal));
+  $("#location-label").removeAttribute("title");
   $("#location-label").textContent = "尚未取得位置";
   $("#distance").value = "500";
   $("#price-min").value = "1";
@@ -601,6 +591,9 @@ function resetForLogout() {
   $("#hero-pick").hidden = true;
   $("#draw-result").hidden = true;
   $("#results-list").replaceChildren();
+  $("#result-count").textContent = "";
+  $("#hero-pick").replaceChildren();
+  $("#draw-result").replaceChildren();
   $("#draw-button").innerHTML = '<span aria-hidden="true">✳</span> 抽一個';
   renderMealOptions();
   updateDistance();
@@ -611,10 +604,6 @@ function resetForLogout() {
 renderMealOptions();
 updateDistance();
 updatePriceLabels();
-$(".brand")?.addEventListener("click", (event) => {
-  event.preventDefault();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
 $("#location-button").addEventListener("click", askForLocation);
 $("#close-map").addEventListener("click", () => { $("#map-panel").hidden = true; });
 $("#distance").addEventListener("input", updateDistance);

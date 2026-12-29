@@ -9,7 +9,8 @@
   let currentUser = null;
   let editingSlot = null;
   let editingName = null;
-  let redirectAfterSignIn = null;
+  let openSavedAfterSignIn = false;
+  let searchScroll = 0;
   let saveDialogNames = null;
   let saveDialogCanCreate = true;
 
@@ -25,6 +26,76 @@
   }
 
   const $ = (selector) => document.querySelector(selector);
+  const searchView = $("#top");
+  const savedView = $("#saved-view");
+  const searchTitle = document.title;
+  savedView.innerHTML = `
+        <section class="saved-page-card">
+          <div class="saved-page-heading">
+            <h1 tabindex="-1">我的搜尋條件存檔</h1>
+            <p>最多保存三組位置與篩選條件。點「預設」後，下次登入或重新載入搜尋頁時會自動套用。再點一次即可取消。</p>
+          </div>
+          <p id="account-status" class="status-message">請先以 Google 帳戶登入。</p>
+          <p id="page-message" class="status-message" role="status" aria-live="polite"></p>
+          <div id="saved-search-list" class="saved-search-list"><p class="saved-empty">登入後即可管理搜尋條件存檔。</p></div>
+          <div class="saved-page-footer">
+            <a class="button button-primary" href="index.html">回到搜尋頁</a>
+            <button id="delete-account-button" class="text-button delete-account-button" type="button">永久刪除 Chihsha 帳戶</button>
+          </div>
+        </section>
+  `;
+
+  function switchView(showSaved) {
+    if (showSaved === searchView.hidden) return;
+    if (showSaved) searchScroll = window.scrollY;
+    searchView.hidden = showSaved;
+    savedView.hidden = !showSaved;
+    $(".saved-search-link").hidden = showSaved;
+    document.title = showSaved ? "我的搜尋條件存檔｜吃啥 Chihsha" : searchTitle;
+    if (showSaved) {
+      showPageMessage("");
+      if (currentUser) renderSavedSearches();
+    }
+    const focusTarget = showSaved ? savedView.querySelector("h1") : $(".saved-search-link");
+    focusTarget.focus({ preventScroll: true });
+    window.scrollTo(0, showSaved ? 0 : searchScroll);
+  }
+
+  function openSavedView() {
+    if (searchView.hidden) return;
+    $("#saved-search-limit-dialog")?.close();
+    history.pushState({ savedView: true }, "", "saved-searches.html");
+    switchView(true);
+  }
+
+  function plainClick(event) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  }
+
+  if (searchView) {
+    // Keep the live search DOM and Places objects in this document only.
+    history.scrollRestoration = "manual";
+    window.addEventListener("popstate", () => switchView(history.state?.savedView === true));
+    for (const link of document.querySelectorAll('a[href="saved-searches.html"]')) {
+      link.addEventListener("click", (event) => {
+        if (!plainClick(event)) return;
+        event.preventDefault();
+        if (currentUser) return openSavedView();
+        openSavedAfterSignIn = true;
+        $("#login-dialog").showModal();
+      });
+    }
+    $("#login-dialog").addEventListener("close", () => { openSavedAfterSignIn = false; });
+    for (const link of [$(".brand"), $(".saved-page-footer a")]) {
+      link.addEventListener("click", (event) => {
+        if (!plainClick(event)) return;
+        event.preventDefault();
+        if (searchView.hidden) history.back();
+        else window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+  }
+
   const readyConfig = () => config && ["apiKey", "authDomain", "projectId", "appId"].every((key) => {
     const value = config[key];
     return typeof value === "string" && value.length > 0 && !value.startsWith("YOUR_");
@@ -51,6 +122,7 @@
           const previous = currentUser;
           currentUser = user;
           if (previous && previous.uid !== user?.uid) {
+            searchScroll = 0;
             editingSlot = editingName = null;
             window.CHIHSHA_APP?.resetForLogout();
             window.CHIHSHA_LOADING?.locationReady();
@@ -60,7 +132,7 @@
           updateAccountUI();
           finishSavedPageStartup();
           window.CHIHSHA_LOADING?.authReady();
-          if (user && $("#saved-search-list")) renderSavedSearches();
+          if (user && !savedView.hidden) renderSavedSearches();
           if (window.CHIHSHA_APP && !(previous && !user)) restoreSearch(user);
         });
       })();
@@ -217,6 +289,11 @@
       if (snapshot.data()?.slot === slot) transaction.delete(preference);
       transaction.delete(search);
     });
+    if (currentUser?.uid === uid && editingSlot === slot) {
+      editingSlot = editingName = null;
+      $("#planner-title").textContent = "搜尋條件";
+      setStatusMessage("原存檔已刪除，目前搜尋條件仍保留。");
+    }
     return true;
   }
 
@@ -283,6 +360,27 @@
     return button;
   }
 
+  function savedFilterDetails(filters) {
+    const [min, max] = savedPriceRange(filters);
+    const range = min === max ? priceLabels[min] : `${priceLabels[min]} 至 ${priceLabels[max]}`;
+    const meals = mealGroups.filter(group => filters.mealTypes.includes(group.id));
+    const details = document.createElement("dl");
+    details.className = "saved-filters";
+    for (const [label, value] of [
+      ["搜尋半徑", `${filters.radiusMeters} 公尺`],
+      ["價位範圍", range + (filters.includeUnknownPrice ? "（包含價位未知）" : "")],
+      ["營業狀態", filters.openNowOnly ? "僅限營業中" : "不限"],
+      ["餐點類型", `${meals.length} 種｜${meals.map(group => group.label).join("、")}`],
+    ]) {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      details.append(term, description);
+    }
+    return details;
+  }
+
   async function renderSavedSearches() {
     const list = $("#saved-search-list");
     if (!list || !currentUser) return;
@@ -327,10 +425,8 @@
         open.href = `index.html?edit=${encodeURIComponent(item.slot)}`;
         const title = document.createElement("h2");
         title.textContent = item.name;
-        const description = document.createElement("p");
-        description.textContent = `搜尋半徑 ${item.filters.radiusMeters} 公尺 · ${item.filters.mealTypes.length} 種餐點`;
         const actions = document.createElement("div");
-        open.append(title, description);
+        open.append(title, savedFilterDetails(item.filters));
         actions.className = "saved-card-actions";
         const remove = document.createElement("button");
         remove.type = "button";
@@ -408,15 +504,6 @@
     authErrorMessage,
   };
 
-  $(".saved-search-link")?.addEventListener("click", (event) => {
-    if (currentUser) return;
-    event.preventDefault();
-    redirectAfterSignIn = event.currentTarget.href;
-    const dialog = $("#login-dialog");
-    if (dialog?.showModal) dialog.showModal();
-    else window.location.href = redirectAfterSignIn;
-  });
-
   $("#account-button")?.addEventListener("click", async () => {
     const button = $("#account-button");
     button.disabled = true;
@@ -431,7 +518,7 @@
   $("#login-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (event.submitter?.value === "cancel") {
-      redirectAfterSignIn = null;
+      openSavedAfterSignIn = false;
       return $("#login-dialog").close();
     }
     const button = $("#confirm-login");
@@ -442,7 +529,7 @@
       await signIn();
       $("#login-dialog").close();
       help.textContent = "";
-      if (redirectAfterSignIn) window.location.href = redirectAfterSignIn;
+      if (openSavedAfterSignIn) openSavedView();
     } catch (error) { help.textContent = authErrorMessage(error); }
     finally { button.disabled = false; }
   });
