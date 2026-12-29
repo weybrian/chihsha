@@ -112,7 +112,10 @@ function setLocation(location, label) {
   setStatus("位置已設定，可以搜尋附近店家。", "success");
 }
 
+let locationVersion = 0;
+
 function askForLocation() {
+  const version = ++locationVersion;
   if (!$("#map-panel").hidden) {
     setStatus("請點選地圖設定搜尋位置。", "error");
     $("#location-required-title").textContent = "請點選地圖設定搜尋位置";
@@ -129,10 +132,12 @@ function askForLocation() {
   setStatus("正在取得目前位置…");
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (version !== locationVersion) return;
       setLocation({ lat: coords.latitude, lng: coords.longitude }, "目前位置");
       window.CHIHSHA_LOADING?.locationReady();
     },
     () => {
+      if (version !== locationVersion) return;
       setStatus("無法取得目前位置，請在地圖上選擇搜尋地點。", "error");
       showMapPicker().finally(() => window.CHIHSHA_LOADING?.locationReady());
     },
@@ -140,15 +145,21 @@ function askForLocation() {
   );
 }
 
-async function checkStartupLocationPermission() {
+async function ensureLocation() {
+  if (currentLocation) return window.CHIHSHA_LOADING.locationReady();
+  const version = ++locationVersion;
+  const request = () => {
+    if (version === locationVersion) askForLocation();
+  };
   if (!navigator.geolocation || !navigator.permissions?.query) {
     setStatus("正在開啟位置授權…");
     window.CHIHSHA_LOADING?.locationReady();
-    window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+    window.CHIHSHA_LOADING?.whenReady().then(request);
     return;
   }
   try {
     const permission = await navigator.permissions.query({ name: "geolocation" });
+    if (version !== locationVersion) return;
     if (permission.state === "granted") {
       askForLocation();
     } else {
@@ -156,12 +167,12 @@ async function checkStartupLocationPermission() {
         ? "位置權限已封鎖；請在瀏覽器設定中允許，或在地圖上選擇位置。"
         : "正在開啟位置授權…");
       window.CHIHSHA_LOADING?.locationReady();
-      window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+      window.CHIHSHA_LOADING?.whenReady().then(request);
     }
   } catch {
     setStatus("正在開啟位置授權…");
     window.CHIHSHA_LOADING?.locationReady();
-    window.CHIHSHA_LOADING?.whenReady().then(askForLocation);
+    window.CHIHSHA_LOADING?.whenReady().then(request);
   }
 }
 
@@ -550,6 +561,8 @@ function captureSearchState() {
 }
 
 function applySearchState(saved) {
+  locationVersion++;
+  $("#map-panel").hidden = true;
   const { location, filters } = saved;
   setLocation({ lat: location.latitude, lng: location.longitude }, `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`);
   $("#distance").value = String(filters.radiusMeters);
@@ -566,7 +579,8 @@ function applySearchState(saved) {
 }
 
 function resetForLogout() {
-  $("#planner-title").textContent = "挑選你的條件";
+  locationVersion++;
+  $("#planner-title").textContent = "初始值";
   currentLocation = null;
   places = [];
   lastSearchSignature = null;
@@ -591,7 +605,7 @@ function resetForLogout() {
   renderMealOptions();
   updateDistance();
   updatePriceLabels();
-  setStatus("已登出；位置、搜尋結果與抽選結果已清除，條件已恢復預設值。");
+  setStatus("已登出；位置、搜尋結果與抽選結果已清除，條件已恢復初始值。");
 }
 
 renderMealOptions();
@@ -619,7 +633,5 @@ $("#toggle-meals").addEventListener("click", () => {
   renderMealOptions();
   $("#toggle-meals").textContent = selectedMeals.size === mealGroups.length ? "全不選" : "全選";
 });
-window.CHIHSHA_APP = { captureSearchState, applySearchState, resetForLogout };
-const searchParams = new URLSearchParams(window.location.search);
+window.CHIHSHA_APP = { captureSearchState, applySearchState, resetForLogout, ensureLocation };
 window.CHIHSHA_LOADING.interfaceReady();
-if (!currentLocation && !searchParams.has("edit") && !searchParams.has("apply")) checkStartupLocationPermission();

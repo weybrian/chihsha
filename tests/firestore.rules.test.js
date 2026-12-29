@@ -101,3 +101,30 @@ test("allows only the three configured saved-search slots", async () => {
     assertSucceeds(setDoc(searchRef(db, "owner", slot), savedSearch()))));
   await assertFails(setDoc(searchRef(db, "owner", "slot4"), savedSearch()));
 });
+
+test("default references one existing owner slot and its original creation time", async () => {
+  const db = testEnv.authenticatedContext("owner").firestore();
+  const ref = doc(db, "users/owner/preferences/defaultSearch");
+  for (const slot of ["slot1", "slot2"]) {
+    const search = searchRef(db, "owner", slot);
+    await setDoc(search, savedSearch());
+    const createdAt = (await getDoc(search)).data().createdAt;
+    await assertSucceeds(setDoc(ref, { slot, createdAt }));
+    assert.equal((await getDoc(ref)).data().slot, slot);
+    await assertFails(setDoc(ref, { slot, createdAt, extra: true }));
+    await assertFails(setDoc(ref, { slot, createdAt: new Date(0) }));
+    await assertFails(setDoc(ref, { slot: "slot3", createdAt }));
+    await assertFails(setDoc(ref, { slot: "slot4", createdAt }));
+  }
+  await assertSucceeds(deleteDoc(ref));
+  assert.equal((await getDoc(ref)).exists(), false);
+});
+
+test("default preferences are private to the account", async () => {
+  for (const context of [testEnv.unauthenticatedContext(), testEnv.authenticatedContext("other")]) {
+    const ref = doc(context.firestore(), "users/owner/preferences/defaultSearch");
+    await assertFails(getDoc(ref));
+    await assertFails(setDoc(ref, { slot: "slot1", createdAt: serverTimestamp() }));
+    await assertFails(deleteDoc(ref));
+  }
+});

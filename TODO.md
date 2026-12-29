@@ -60,7 +60,7 @@
 - [x] 確認帳戶登入方式：Google 帳戶登入。
 - [x] 確認搜尋前須先以 Google 帳戶登入；訂閱推出前，登入後可免費搜尋。
 - [x] 確認「保持登入」選項預設不勾選。
-- [x] 確認登出時清除目前位置和搜尋／抽選結果，篩選條件恢復網站預設值。
+- [x] 確認登出時清除目前位置和搜尋／抽選結果，篩選條件恢復網站初始值。
 - [x] 確認登入介面提供「保持登入」選項，由使用者決定是否保留登入狀態。
 - [x] PO 同意以 Firebase Authentication + Cloud Firestore 作為架構方向；Firebase 已加入專案，Google 登入與 Firestore Production mode 已建立。
 - [x] 建立 Firebase 資料、安全及費用控制設計草案，供 PO 審閱（`DATABASE.md`）。
@@ -99,3 +99,11 @@
 - [x] 每個帳戶最多可明確保存三組搜尋條件存檔；每組包含篩選條件和位置，臨時變更不自動保存。
 
 > Google Places 價格與免費用量可能變動；調整配額或開始測試前，重新查閱 [官方價格表](https://developers.google.com/maps/billing-and-pricing/pricing) 和 [費用控制說明](https://developers.google.com/maps/billing-and-pricing/manage-costs)。
+
+### CHIHSHA-004：初始值與預設搜尋存檔
+
+- P2，M，依賴 CHIHSHA-002。涉及存檔切換、登入與定位時序，PO 已確認跨裝置同步，實機驗證待規則發布。
+- [x] 首次進入與登出時將內建條件標示為「初始值」。
+- [x] 每張卡片提供可取消的「預設」按鈕，至多一個藍色，新存檔為灰色。
+- [x] 登入與返回搜尋頁時套用預設，驗證取消、切換與刪除。
+- [ ] PO 驗收。

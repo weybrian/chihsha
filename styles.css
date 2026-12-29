@@ -53,3 +53,14 @@
 .saved-page-heading h1{margin:0;font-size:22px;letter-spacing:-.04em;line-height:1.3}
 .saved-page-heading p{margin:5px 0 0;color:var(--muted);font-size:12px}
 @media(max-width:650px){.saved-page-card{padding:16px 14px}.saved-page-heading{margin-bottom:12px}.saved-page-heading h1{font-size:19px}.saved-page-heading p{font-size:11px}}
+
+.saved-default-button {
+  min-height:40px;
+  padding:0 18px;
+  background:#eceeef;
+  color:#454b53;
+}
+.saved-default-button[aria-pressed="true"] {
+  background:#195bbf;
+  color:#fff;
+}
