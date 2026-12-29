@@ -553,8 +553,9 @@ function applySearchState(saved) {
   const { location, filters } = saved;
   setLocation({ lat: location.latitude, lng: location.longitude }, `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`);
   $("#distance").value = String(filters.radiusMeters);
-  $("#price-min").value = String(filters.minPriceLevel);
-  $("#price-max").value = String(filters.maxPriceLevel);
+  const minPriceLevel = Math.max(1, Number(filters.minPriceLevel));
+  $("#price-min").value = String(minPriceLevel);
+  $("#price-max").value = String(Math.max(minPriceLevel, Number(filters.maxPriceLevel)));
   $("#unknown-price").checked = filters.includeUnknownPrice;
   $("#open-now-only").checked = filters.openNowOnly;
   selectedMeals.clear();
@@ -565,6 +566,7 @@ function applySearchState(saved) {
 }
 
 function resetForLogout() {
+  $("#planner-title").textContent = "挑選你的條件";
   currentLocation = null;
   places = [];
   lastSearchSignature = null;

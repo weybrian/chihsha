@@ -52,7 +52,7 @@ Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth ac
 
 `firestore.rules` 與 Emulator 規則測試已建立，4 項存取控制測試通過。PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
 
-全域抽選偏好規則已加入本地 `firestore.rules`，目前尚未發布至 Firebase Production。
+全域抽選偏好規則已發布至 Firebase Production；目前只允許帳戶讀寫自己的 `preferences/draw` 文件。
 
 ## 登入及帳戶刪除流程
 

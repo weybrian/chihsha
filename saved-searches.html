@@ -14,18 +14,27 @@
     <script defer src="account.js"></script>
   </head>
   <body>
+    <div id="saved-startup-overlay" class="startup-overlay" role="status" aria-live="polite">
+      <div class="startup-card">
+        <span class="brand-mark" aria-hidden="true">食</span>
+        <p id="saved-startup-message" class="startup-message">正在確認 Google 登入狀態…</p>
+        <div class="startup-progress-track" role="progressbar" aria-label="登入狀態確認進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30">
+          <span class="startup-progress-fill" style="width:30%"></span>
+        </div>
+        <strong class="startup-percent">30%</strong>
+      </div>
+    </div>
     <div class="page-shell">
       <header class="topbar">
         <a class="brand" href="index.html" aria-label="吃啥首頁"><span class="brand-mark" aria-hidden="true">食</span><span class="brand-name">chihsha<span class="brand-period">.</span></span></a>
         <div class="account-actions"><span id="account-label" class="account-label">尚未登入</span><button id="account-button" class="button button-dark" type="button">Google 登入</button></div>
       </header>
       <main>
-        <section class="intro saved-intro">
-          <p class="eyebrow">YOUR SAVED SEARCHES</p>
-          <h1>我的<span>搜尋條件存檔</span></h1>
-          <p class="intro-copy">每個帳戶最多保存三組位置與篩選條件。</p>
-        </section>
         <section class="saved-page-card">
+          <div class="saved-page-heading">
+            <h1>我的搜尋條件存檔</h1>
+            <p>最多保存三組位置與篩選條件。</p>
+          </div>
           <p id="account-status" class="status-message">請先以 Google 帳戶登入。</p>
           <p id="page-message" class="status-message" role="status" aria-live="polite"></p>
           <div id="saved-search-list" class="saved-search-list"><p class="saved-empty">登入後即可管理搜尋條件存檔。</p></div>
@@ -35,7 +44,7 @@
           </div>
         </section>
       </main>
-      <footer><span>好好吃飯，也是一件正經事。</span><span>CHIHShA · FIND YOUR NEXT BITE</span></footer>
+      <footer><span>好好吃飯，也是一件正經事。</span></footer>
     </div>
     <dialog id="login-dialog" class="save-dialog">
       <form method="dialog" id="login-form">
