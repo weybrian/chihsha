@@ -150,7 +150,7 @@
     if (saveButton) saveButton.disabled = !currentUser;
     if (saveAsButton) saveAsButton.disabled = !currentUser;
     const status = $("#account-status");
-    if (status) status.textContent = currentUser ? `已登入：${currentUser.displayName || currentUser.email || "Google 帳戶"}` : "請先以 Google 帳戶登入。";
+    if (status) status.hidden = Boolean(currentUser);
     const deleteButton = $("#delete-account-button");
     if (deleteButton) deleteButton.disabled = !currentUser;
   }
@@ -370,12 +370,22 @@
       ["搜尋半徑", `${filters.radiusMeters} 公尺`],
       ["價位範圍", range + (filters.includeUnknownPrice ? "（包含價位未知）" : "")],
       ["營業狀態", filters.openNowOnly ? "僅限營業中" : "不限"],
-      ["餐點類型", `${meals.length} 種｜${meals.map(group => group.label).join("、")}`],
+      ["餐點類型", meals],
     ]) {
       const term = document.createElement("dt");
       term.textContent = label;
       const description = document.createElement("dd");
-      description.textContent = value;
+      if (Array.isArray(value)) {
+        description.append(`${value.length} 種｜`);
+        value.forEach((group, index) => {
+          const meal = document.createElement("span");
+          meal.className = "saved-meal";
+          meal.textContent = group.label + (index < value.length - 1 ? "、" : "");
+          description.append(meal);
+        });
+      } else {
+        description.textContent = value;
+      }
       details.append(term, description);
     }
     return details;

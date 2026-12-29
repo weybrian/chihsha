@@ -623,4 +623,13 @@ $("#toggle-meals").addEventListener("click", () => {
   $("#toggle-meals").textContent = selectedMeals.size === mealGroups.length ? "全不選" : "全選";
 });
 window.CHIHSHA_APP = { captureSearchState, applySearchState, resetForLogout, ensureLocation };
+// Reserve the actual heading height when a saved search name wraps.
+if (window.ResizeObserver) {
+  const intro = $(".home-intro");
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.height > 0) {
+      intro.style.setProperty("--heading-height", `${Math.ceil(entry.contentRect.height)}px`);
+    }
+  }).observe($(".section-heading"));
+}
 window.CHIHSHA_LOADING.interfaceReady();
