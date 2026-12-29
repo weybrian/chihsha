@@ -56,7 +56,7 @@ Google 登入憑證由 Firebase Authentication 管理，不把密碼或 OAuth ac
 - 不設定任何公開讀寫規則。客戶端 Firebase SDK 的規則不會取代伺服器管理員 SDK 的 IAM 權限；未來若加入伺服器端程式，需另外審查 IAM。
 - 上線前以 Firebase Emulator Suite 撰寫規則測試，涵蓋未登入、跨帳戶讀寫、非法欄位、無效座標、無效價位及三個槽位限制。
 
-`firestore.rules` 與 Emulator 規則測試已建立，6 項本機存取控制測試通過，CHIHSHA-004 新規則尚未發布。先前 PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
+`firestore.rules` 與 Emulator 規則測試已建立，6 項本機存取控制測試通過，CHIHSHA-004 新規則已於 2026-12-29 發布並讀回核對，與 `a2fa6ac` 一致。新版規則集為 `c9f76353-bc22-4774-9b3f-4e05531feb16`，回復可使用前版 `b5906b5c-3d83-4080-a054-c9230ce4a248`（對應 `00662a4`）。先前 PO 回報已在 Firebase Console 發布規則至 Production；網站冒煙測試已通過 Google 登入及存檔讀取、新增、更新、刪除，並清除測試存檔。
 
 全域抽選偏好規則已發布至 Firebase Production；目前只允許帳戶讀寫自己的 `preferences/draw` 文件。
 
