@@ -316,7 +316,21 @@ test("excluding the winner clears the pick and rejoining clears the warning", as
   }
   await page.waitForSelector("#draw-button:disabled");
   assert.match(await page.innerText("#status-message"), /至少保留/);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 1280) await page.press("#distance", "End");
+    await page.click("#search-button");
+    await page.waitForSelector("#search-button:enabled");
+    assert.equal(await page.locator(".place-card").count(), 5);
+    assert.equal(await page.isVisible("#hero-pick"), true);
+    assert.equal(await page.innerText("#hero-pick"), "請至少保留一家店家參與抽選。");
+    assert.equal(await page.locator("#hero-pick").evaluate(el => getComputedStyle(el).textAlign), "center");
+  }
   await page.locator(".selection-toggle").first().click();
+  await page.waitForSelector("#draw-button:enabled");
+  assert.equal(await page.isVisible("#hero-pick"), false);
+  await page.click("#search-button");
+  assert.equal(await page.innerText("#hero-pick h3"), "店家0");
   await page.click("#draw-button");
   assert.equal(await page.innerText("#draw-result h3"), "店家0");
   assert.doesNotMatch(await page.innerText("#status-message"), /至少保留/);

@@ -437,15 +437,9 @@ async function handleHomepageDrawClick() {
   const criteria = validatedSearchCriteria();
   if (!criteria) return;
   if (needsSearch(criteria) && !await searchNearby(criteria)) return;
-  if (!places.length) {
-    const result = $("#hero-pick");
-    delete result.dataset.placeId;
-    result.textContent = emptySearchMessage;
-    result.hidden = false;
-    return showSearchSummary();
-  }
+  const result = $("#hero-pick");
   const button = $("#search-button");
-  const isRedraw = !$("#hero-pick").hidden;
+  const isRedraw = !result.hidden && result.hasAttribute("data-place-id");
   if (isRedraw) {
     button.disabled = true;
     button.querySelector("span").textContent = "抽選中…";
@@ -454,7 +448,12 @@ async function handleHomepageDrawClick() {
   $("#draw-result").hidden = true;
   const pickedPlace = drawRandomPlace();
   if (pickedPlace) renderPickedPlace(pickedPlace, "hero");
-  else setStatus(noEligibleMessage, "error");
+  else {
+    delete result.dataset.placeId;
+    result.textContent = places.length ? noEligibleMessage : emptySearchMessage;
+    result.hidden = false;
+    showSearchSummary();
+  }
   button.querySelector("span").textContent = "抽一個";
   button.disabled = false;
 }
@@ -540,7 +539,14 @@ async function togglePlaceDrawEligibility(button) {
     const hasEligiblePlaces = places.some((item) => item.includedInDraw);
     $("#draw-button").disabled = !hasEligiblePlaces;
     if (!hasEligiblePlaces) setStatus(noEligibleMessage, "error");
-    else if ($("#status-message").textContent === noEligibleMessage) showSearchSummary();
+    else {
+      const result = $("#hero-pick");
+      if (result.textContent === noEligibleMessage) {
+        result.hidden = true;
+        result.replaceChildren();
+      }
+      if ($("#status-message").textContent === noEligibleMessage) showSearchSummary();
+    }
   } catch (error) {
     setStatus(error.message || "無法保存店家的抽選狀態，請稍後再試。", "error");
   } finally {
