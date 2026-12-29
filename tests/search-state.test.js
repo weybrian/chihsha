@@ -21,6 +21,10 @@ const firebase = `
         maxPriceLevel: 2, includeUnknownPrice: false, openNowOnly: false }
     };
   }
+  Object.assign(docs.slot2.filters, {
+    mealTypes: ["taiwan", "japanese", "hotpot", "dessert"], minPriceLevel: 3,
+    maxPriceLevel: 4, openNowOnly: true, includeUnknownPrice: true
+  });
   export const doc = (...parts) => parts.at(-1), collection = doc;
   export async function getDoc(key) {
     const slot = await window.getPreference();
@@ -63,7 +67,7 @@ async function mockPage(t, width, onSearch = () => {}) {
     if (hostname === "www.gstatic.com") return script(firebase);
     if (hostname === "maps.googleapis.com") return script(maps);
     if (pathname === "/config.js") return script('window.CHIHSHA_CONFIG={googleMapsApiKey:"mock",firebase:{apiKey:"mock",authDomain:"mock",projectId:"mock",appId:"mock"}}');
-    if (hostname === "test.invalid" && ["/index.html", "/saved-searches.html", "/styles.css", "/app.js", "/account.js"].includes(pathname)) {
+    if (hostname === "test.invalid" && ["/index.html", "/saved-searches.html", "/styles.css", "/search-filters.js", "/app.js", "/account.js"].includes(pathname)) {
       return route.fulfill({ path: pathname.slice(1) });
     }
     return route.abort();
@@ -209,4 +213,19 @@ test("refresh on the saved route discards the old search and allows a fresh retu
   await page.waitForSelector("#startup-overlay", { state: "hidden" });
   assert.equal(await page.inputValue("#distance"), "1000");
   assert.equal(searches(), 0);
+});
+
+test("saved cards show filter labels on both routes without horizontal overflow", async t => {
+  const { page } = await mockPage(t, 320);
+  await page.click(".saved-search-link");
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await page.waitForSelector(".saved-filters");
+    const cards = page.locator(".saved-filters");
+    assert.deepEqual(await cards.first().locator("dd").allTextContents(),
+      ["500 公尺", "$ 至 $$", "不限", "1 種｜台灣料理"]);
+    assert.deepEqual(await cards.nth(1).locator("dd").allTextContents(),
+      ["1000 公尺", "$$$ 至 $$$$（包含價位未知）", "僅限營業中", "4 種｜台灣料理、日式料理、火鍋／燒烤、甜點／烘焙／冰品"]);
+    assert.ok(await cards.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth && item.getBoundingClientRect().right <= innerWidth)));
+  }
 });

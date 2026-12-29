@@ -360,6 +360,27 @@
     return button;
   }
 
+  function savedFilterDetails(filters) {
+    const [min, max] = savedPriceRange(filters);
+    const range = min === max ? priceLabels[min] : `${priceLabels[min]} 至 ${priceLabels[max]}`;
+    const meals = mealGroups.filter(group => filters.mealTypes.includes(group.id));
+    const details = document.createElement("dl");
+    details.className = "saved-filters";
+    for (const [label, value] of [
+      ["搜尋半徑", `${filters.radiusMeters} 公尺`],
+      ["價位範圍", range + (filters.includeUnknownPrice ? "（包含價位未知）" : "")],
+      ["營業狀態", filters.openNowOnly ? "僅限營業中" : "不限"],
+      ["餐點類型", `${meals.length} 種｜${meals.map(group => group.label).join("、")}`],
+    ]) {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      details.append(term, description);
+    }
+    return details;
+  }
+
   async function renderSavedSearches() {
     const list = $("#saved-search-list");
     if (!list || !currentUser) return;
@@ -404,10 +425,8 @@
         open.href = `index.html?edit=${encodeURIComponent(item.slot)}`;
         const title = document.createElement("h2");
         title.textContent = item.name;
-        const description = document.createElement("p");
-        description.textContent = `搜尋半徑 ${item.filters.radiusMeters} 公尺 · ${item.filters.mealTypes.length} 種餐點`;
         const actions = document.createElement("div");
-        open.append(title, description);
+        open.append(title, savedFilterDetails(item.filters));
         actions.className = "saved-card-actions";
         const remove = document.createElement("button");
         remove.type = "button";
