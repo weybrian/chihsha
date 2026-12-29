@@ -198,8 +198,9 @@ footer span:last-child{font-size:12px;letter-spacing:.12em}
 .saved-page-card{margin-top:12px}
 .saved-card-actions .saved-delete-button{margin-left:auto;width:44px;height:44px;padding:9px;border:1px solid #f0d1ca;background:#fff5f2;color:#c74735}
 .saved-card-open{display:block;color:inherit;text-decoration:none}
-.saved-card{cursor:pointer;transition:border-color .15s}
+.saved-card{cursor:pointer;transition:border-color .15s,background-color .15s}
 .saved-card:hover,.saved-card:focus-within{border-color:#819a3b}
+.saved-card:hover{background-color:#f6f9ed}
 .saved-delete-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 .saved-delete-button:hover:not(:disabled){background:#fee8e2;color:#a93425}
 .saved-page-heading{margin-bottom:16px}
