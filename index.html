@@ -72,16 +72,16 @@
               <span class="field-label">價位範圍</span>
               <div class="price-head"><span id="price-min-label">$</span><span class="price-dash">至</span><span id="price-max-label">$$</span></div>
               <div class="dual-range" aria-label="價位範圍選擇">
-                <input id="price-min" type="range" min="0" max="4" step="1" value="1" aria-label="最低價位" />
-                <input id="price-max" type="range" min="0" max="4" step="1" value="2" aria-label="最高價位" />
+                <input id="price-min" type="range" min="1" max="4" step="1" value="1" aria-label="最低價位" />
+                <input id="price-max" type="range" min="1" max="4" step="1" value="2" aria-label="最高價位" />
               </div>
-              <div class="range-caption"><span>免費服務</span><span>$$$$</span></div>
+              <div class="range-caption"><span>$</span><span>$$$$</span></div>
               <label class="check-row"><input id="unknown-price" type="checkbox" /><span>包含價位未知</span></label>
             </div>
           </div>
 
           <div class="field-block meal-field">
-            <label class="check-row open-now-row"><input id="open-now-only" type="checkbox" checked /><span>只抽選目前營業中的店家</span></label>
+            <label class="check-row open-now-row"><input id="open-now-only" type="checkbox" checked /><span>營業中</span></label>
             <div class="field-title"><span class="field-label">今天想吃哪一種？</span><button id="toggle-meals" class="text-button" type="button">全選</button></div>
             <div id="meal-options" class="chip-list"></div>
           </div>
@@ -89,7 +89,8 @@
           <div class="action-row">
             <p id="status-message" class="status-message" role="status" aria-live="polite">選擇位置與條件，開始找附近好店。</p>
             <div class="planner-actions">
-              <button id="save-search-button" class="button button-save" type="button" disabled>儲存條件</button>
+              <button id="save-search-button" class="button button-save" type="button" disabled>儲存</button>
+              <button id="save-search-as-button" class="button button-save" type="button" disabled>另存...</button>
               <button id="search-nearby-button" class="button button-primary" type="button"><span>搜尋附近餐廳</span></button>
             </div>
           </div>
@@ -109,15 +110,23 @@
     </div>
     <dialog id="save-search-dialog" class="save-dialog">
       <form method="dialog" id="save-search-form">
-        <h2>儲存搜尋條件</h2>
+        <h2>另存搜尋條件</h2>
         <label for="saved-search-name">存檔名稱</label>
         <input id="saved-search-name" maxlength="40" required autocomplete="off" placeholder="例如：公司附近午餐" />
-        <p id="save-search-help" class="helper-text">最多可儲存三組。位置會與條件一併保存於帳戶，刪除存檔或帳戶時清除。</p>
+        <p id="save-search-help" class="helper-text">名稱不可重複，最多可儲存三組。位置會與條件一併保存。</p>
         <div class="dialog-actions">
           <button class="button button-save" value="cancel" formnovalidate>取消</button>
           <button id="confirm-save-search" class="button button-primary" value="save">儲存</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="saved-search-limit-dialog" class="save-dialog">
+      <h2>已達三組存檔上限</h2>
+      <p class="helper-text">請先編輯或刪除一組存檔，再另存新的搜尋條件。</p>
+      <div class="dialog-actions">
+        <a class="button button-primary" href="saved-searches.html">編輯存檔</a>
+        <button id="close-saved-search-limit" class="button button-save" type="button">關閉</button>
+      </div>
     </dialog>
     <dialog id="login-dialog" class="save-dialog">
       <form method="dialog" id="login-form">

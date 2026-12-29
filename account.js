@@ -8,7 +8,21 @@
   let db;
   let currentUser = null;
   let editingSlot = null;
+  let editingName = null;
   let redirectAfterSignIn = null;
+  let saveDialogNames = null;
+  let saveDialogCanCreate = true;
+
+  function finishSavedPageStartup(message = "登入狀態確認完成…") {
+    const overlay = $("#saved-startup-overlay");
+    if (!overlay || overlay.hidden) return;
+    $("#saved-startup-message").textContent = message;
+    overlay.querySelector(".startup-progress-fill").style.width = "100%";
+    overlay.querySelector(".startup-progress-track").setAttribute("aria-valuenow", "100");
+    overlay.querySelector(".startup-percent").textContent = "100%";
+    overlay.classList.add("is-complete");
+    window.setTimeout(() => { overlay.hidden = true; }, 220);
+  }
 
   const $ = (selector) => document.querySelector(selector);
   const readyConfig = () => config && ["apiKey", "authDomain", "projectId", "appId"].every((key) => {
@@ -37,13 +51,14 @@
           const wasSignedIn = Boolean(currentUser);
           currentUser = user;
           updateAccountUI();
+          finishSavedPageStartup();
           window.CHIHSHA_LOADING?.authReady();
           if (wasSignedIn && !user) window.CHIHSHA_APP?.resetForLogout();
           if (user && location.pathname.endsWith("saved-searches.html")) renderSavedSearches();
           const homePage = location.pathname.endsWith("index.html") || location.pathname.endsWith("/");
           const params = new URLSearchParams(location.search);
           if (user && homePage && (params.has("edit") || params.has("apply"))) {
-            loadSavedSearch(params.get("edit") || params.get("apply"), params.has("edit"))
+            loadSavedSearch(params.get("edit") || params.get("apply"))
               .finally(() => window.CHIHSHA_LOADING?.locationReady());
           } else if (!user && homePage && (params.has("edit") || params.has("apply"))) {
             window.CHIHSHA_LOADING?.locationReady();
@@ -58,9 +73,11 @@
     const label = $("#account-label");
     const button = $("#account-button");
     const saveButton = $("#save-search-button");
+    const saveAsButton = $("#save-search-as-button");
     if (label) label.textContent = currentUser ? (currentUser.displayName || currentUser.email || "已登入") : "尚未登入";
     if (button) button.textContent = currentUser ? "登出" : "Google 登入";
     if (saveButton) saveButton.disabled = !currentUser;
+    if (saveAsButton) saveAsButton.disabled = !currentUser;
     const status = $("#account-status");
     if (status) status.textContent = currentUser ? `已登入：${currentUser.displayName || currentUser.email || "Google 帳戶"}` : "請先以 Google 帳戶登入。";
     const deleteButton = $("#delete-account-button");
@@ -146,12 +163,12 @@
   async function saveSearch(name, slot = null) {
     await initializeFirebase();
     if (!currentUser) throw new Error("請先登入 Google 帳戶。");
-    const normalized = String(name).trim();
+    const normalized = String(name).normalize("NFC").trim();
+    const comparableName = normalized.toLocaleLowerCase();
     if (!normalized || normalized.length > 40) throw new Error("存檔名稱需為 1 至 40 個字元。");
     const state = captureSearch();
     const collection = savedCollection();
     if (slot && !["slot1", "slot2", "slot3"].includes(slot)) throw new Error("無效的搜尋條件存檔。");
-    if (slot && !window.confirm("確定要用目前的搜尋位置與條件更新這組存檔嗎？")) return false;
     let targetSlot = slot;
     await firestore.runTransaction(db, async (transaction) => {
       const slots = ["slot1", "slot2", "slot3"];
@@ -160,6 +177,11 @@
       for (const ref of refs) snapshots.push(await transaction.get(ref));
       const existingIndex = slot ? slots.indexOf(slot) : -1;
       if (slot && !snapshots[existingIndex].exists()) throw new Error("找不到要更新的搜尋條件存檔。");
+      if (snapshots.some((snapshot, index) => snapshot.exists()
+        && index !== existingIndex
+        && String(snapshot.data().name || "").normalize("NFC").trim().toLocaleLowerCase() === comparableName)) {
+        throw new Error("存檔名稱已存在，請使用不同名稱。");
+      }
       if (!slot) {
         const freeIndex = snapshots.findIndex((snapshot) => !snapshot.exists());
         if (freeIndex < 0) throw new Error("已達三組上限，請先到「我的搜尋條件存檔」刪除一組。");
@@ -173,7 +195,7 @@
         updatedAt: firestore.serverTimestamp(),
       });
     });
-    return true;
+    return targetSlot;
   }
 
   async function deleteSearch(slot) {
@@ -187,10 +209,11 @@
   async function applySearch(item, slot = null) {
     if (!window.CHIHSHA_APP?.applySearchState) throw new Error("目前頁面無法套用搜尋條件。");
     window.CHIHSHA_APP.applySearchState(item);
+    const plannerTitle = $("#planner-title");
+    if (plannerTitle) plannerTitle.textContent = item.name;
     editingSlot = slot;
-    const button = $("#save-search-button");
-    if (button && slot) button.textContent = "更新這組存檔";
-    setStatusMessage(slot ? `已載入「${item.name}」，修改後可更新這組存檔。` : `已套用「${item.name}」。`);
+    editingName = slot ? item.name : null;
+    setStatusMessage(slot ? `已載入「${item.name}」，按「儲存」可更新這組存檔。` : `已套用「${item.name}」。`);
   }
 
   function setStatusMessage(message, tone = "") {
@@ -200,15 +223,13 @@
     status.className = `status-message ${tone}`.trim();
   }
 
-  async function loadSavedSearch(slot, edit = false) {
+  async function loadSavedSearch(slot) {
     if (!["slot1", "slot2", "slot3"].includes(slot)) return;
     try {
       const saved = await getSavedSearches();
       const item = saved[Number(slot.slice(-1)) - 1];
       if (!item) return setStatusMessage("找不到這組搜尋條件存檔。", "error");
-      await applySearch(item, edit ? slot : null);
-      const input = $("#saved-search-name");
-      if (input) input.value = item.name;
+      await applySearch(item, slot);
     } catch (error) { setStatusMessage(authErrorMessage(error), "error"); }
   }
 
@@ -221,30 +242,32 @@
       const cards = saved.filter(Boolean).map((item) => {
         const card = document.createElement("article");
         card.className = "saved-card";
+        const open = document.createElement("a");
+        open.className = "saved-card-open";
+        open.href = `index.html?edit=${encodeURIComponent(item.slot)}`;
         const title = document.createElement("h2");
         title.textContent = item.name;
         const description = document.createElement("p");
         description.textContent = `搜尋半徑 ${item.filters.radiusMeters} 公尺 · ${item.filters.mealTypes.length} 種餐點`;
         const actions = document.createElement("div");
+        open.append(title, description);
         actions.className = "saved-card-actions";
-        const apply = document.createElement("a");
-        apply.className = "button button-primary";
-        apply.href = `index.html?apply=${encodeURIComponent(item.slot)}`;
-        apply.textContent = "套用條件";
-        const edit = document.createElement("a");
-        edit.className = "button button-save";
-        edit.href = `index.html?edit=${encodeURIComponent(item.slot)}`;
-        edit.textContent = "載入並編輯";
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "button button-save";
-        remove.textContent = "刪除";
+        remove.className = "button saved-delete-button";
+        remove.setAttribute("aria-label", `刪除存檔：${item.name}`);
+        remove.title = "刪除存檔";
+        remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 14h11l1-14M9 7V4h6v3" /></svg>';
         remove.addEventListener("click", async () => {
           try { if (await deleteSearch(item.slot)) renderSavedSearches(); }
           catch (error) { showPageMessage(authErrorMessage(error), true); }
         });
-        actions.append(apply, edit, remove);
-        card.append(title, description, actions);
+        card.addEventListener("click", (event) => {
+          if (event.target.closest("a, button")) return;
+          window.location.href = open.href;
+        });
+        actions.append(remove);
+        card.append(open, actions);
         return card;
       });
       if (!cards.length) {
@@ -340,30 +363,106 @@
     finally { button.disabled = false; }
   });
 
-  $("#save-search-button")?.addEventListener("click", () => {
+  async function openSaveAsDialog() {
     if (!currentUser) return setStatusMessage("請先以 Google 帳戶登入後儲存。", "error");
     const dialog = $("#save-search-dialog");
     const form = $("#save-search-form");
     const name = $("#saved-search-name");
-    if (editingSlot) name.value ||= "";
+    const submit = $("#confirm-save-search");
+    const saveButtons = [$("#save-search-button"), $("#save-search-as-button")].filter(Boolean);
+    saveButtons.forEach((button) => { button.disabled = true; });
+    let saved;
+    try { saved = await getSavedSearches(); }
+    catch (error) {
+      setStatusMessage(authErrorMessage(error), "error");
+      saveButtons.forEach((button) => { button.disabled = !currentUser; });
+      return;
+    }
+    if (!saved.some((item) => !item)) {
+      $("#saved-search-limit-dialog")?.showModal();
+      saveButtons.forEach((button) => { button.disabled = !currentUser; });
+      return;
+    }
+    name.value = "";
+    saveDialogNames = new Set(saved.filter(Boolean).map((item) => item.name.normalize("NFC").trim().toLocaleLowerCase()));
+    saveDialogCanCreate = true;
+    submit.disabled = true;
+    $("#save-search-help").textContent = "名稱不可重複，最多可儲存三組。位置會與條件一併保存。";
+    name.oninput = validateSaveName;
+    if (dialog?.showModal) dialog.showModal();
+    saveButtons.forEach((button) => { button.disabled = !currentUser; });
+    validateSaveName();
     form.onsubmit = async (event) => {
       event.preventDefault();
       if (event.submitter?.value === "cancel") return dialog.close();
-      const submit = $("#confirm-save-search");
       submit.disabled = true;
       try {
-        const saved = await saveSearch(name.value, editingSlot);
-        if (saved) {
+        const savedSlot = await saveSearch(name.value);
+        if (savedSlot) {
           dialog.close();
-          setStatusMessage(editingSlot ? "搜尋條件存檔已更新。" : "搜尋條件已儲存。", "success");
-          if (!editingSlot) editingSlot = null;
-          if (location.pathname.endsWith("saved-searches.html")) renderSavedSearches();
+          editingSlot = savedSlot;
+          editingName = name.value.normalize("NFC").trim();
+          const plannerTitle = $("#planner-title");
+          if (plannerTitle) plannerTitle.textContent = editingName;
+          const url = new URL(window.location.href);
+          url.searchParams.set("edit", savedSlot);
+          url.searchParams.delete("apply");
+          window.history.replaceState(null, "", url);
+          setStatusMessage("已另存為新的搜尋條件。", "success");
         }
-      } catch (error) { $("#save-search-help").textContent = authErrorMessage(error); }
+      } catch (error) {
+        const message = authErrorMessage(error);
+        if (message.startsWith("已達三組上限")) {
+          dialog.close();
+          $("#saved-search-limit-dialog")?.showModal();
+        } else {
+          $("#save-search-help").textContent = message;
+        }
+      }
       finally { submit.disabled = false; }
     };
-    if (dialog?.showModal) dialog.showModal();
+  }
+
+  function validateSaveName() {
+    const submit = $("#confirm-save-search");
+    const help = $("#save-search-help");
+    const name = $("#saved-search-name").value.normalize("NFC").trim();
+    if (!saveDialogCanCreate) {
+      help.textContent = "已達三組上限，請先刪除一組存檔後再另存。";
+      submit.disabled = true;
+    } else if (!saveDialogNames) {
+      help.textContent = "正在檢查現有存檔名稱…";
+      submit.disabled = true;
+    } else if (!name) {
+      help.textContent = "名稱不可重複，最多可儲存三組。位置會與條件一併保存。";
+      submit.disabled = true;
+    } else if (name.length > 40) {
+      help.textContent = "存檔名稱最多 40 個字元。";
+      submit.disabled = true;
+    } else if (saveDialogNames.has(name.toLocaleLowerCase())) {
+      help.textContent = "這個存檔名稱已被使用，請輸入其他名稱。";
+      submit.disabled = true;
+    } else {
+      help.textContent = "名稱可以使用。最多可儲存三組。";
+      submit.disabled = false;
+    }
+  }
+
+  $("#save-search-button")?.addEventListener("click", async () => {
+    if (!currentUser) return setStatusMessage("請先以 Google 帳戶登入後儲存。", "error");
+    if (!editingSlot) return openSaveAsDialog();
+    const button = $("#save-search-button");
+    button.disabled = true;
+    try {
+      const savedSlot = await saveSearch(editingName, editingSlot);
+      editingSlot = savedSlot;
+      setStatusMessage(`已更新「${editingName}」存檔。`, "success");
+    } catch (error) { setStatusMessage(authErrorMessage(error), "error"); }
+    finally { button.disabled = false; }
   });
+
+  $("#save-search-as-button")?.addEventListener("click", openSaveAsDialog);
+  $("#close-saved-search-limit")?.addEventListener("click", () => $("#saved-search-limit-dialog")?.close());
 
   $("#keep-signed-in")?.addEventListener("change", (event) => { event.currentTarget.dataset.touched = "true"; });
   $("#delete-account-button")?.addEventListener("click", async () => {
@@ -378,12 +477,14 @@
   if (readyConfig()) {
     initializeFirebase().catch((error) => {
       setStatusMessage(authErrorMessage(error), "error");
+      finishSavedPageStartup("無法確認登入狀態");
       window.CHIHSHA_LOADING?.authReady();
       const params = new URLSearchParams(location.search);
       if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
     });
   } else {
     setStatusMessage("尚未設定 Firebase Web App 資訊。", "error");
+    finishSavedPageStartup("登入服務尚未設定");
     window.CHIHSHA_LOADING?.authReady();
     const params = new URLSearchParams(location.search);
     if (params.has("edit") || params.has("apply")) window.CHIHSHA_LOADING?.locationReady();
