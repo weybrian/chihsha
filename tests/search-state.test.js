@@ -283,13 +283,16 @@ test("both price handles and distance slider can be dragged", async t => {
 
 test("home draw keeps the empty search message even on a cached retry", async t => {
   const { page, searches } = await mockPage(t, 390);
+  const alignment = () => page.locator("#hero-pick").evaluate(el => getComputedStyle(el).textAlign);
   await page.check("#open-now-only");
-  for (let i = 0; i < 2; i++) {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
     await page.click("#search-button");
     await page.waitForSelector("#search-button:enabled");
     assert.equal(await page.innerText("#status-message"), "沒有符合查詢條件的結果");
     assert.equal(await page.isVisible("#hero-pick"), true);
     assert.equal(await page.innerText("#hero-pick"), "沒有符合查詢條件的結果");
+    assert.equal(await alignment(), "center");
     assert.equal(await page.innerText("#results-list"), "沒有符合查詢條件的結果");
   }
   assert.equal(searches(), 1);
@@ -297,6 +300,7 @@ test("home draw keeps the empty search message even on a cached retry", async t 
   await page.click("#search-button");
   await page.waitForSelector("#hero-pick h3");
   assert.doesNotMatch(await page.innerText("#hero-pick"), /沒有符合/);
+  assert.equal(await alignment(), "left");
   assert.equal(searches(), 2);
 });
 
