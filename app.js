@@ -674,6 +674,15 @@ $("#price-max").addEventListener("input", updatePriceLabels);
 $("#search-button").addEventListener("click", handleHomepageDrawClick);
 $("#search-nearby-button").addEventListener("click", handleSearchNearbyClick);
 $("#draw-button").addEventListener("click", handleShortlistDrawClick);
+const backToTopButton = $("#back-to-top");
+function updateBackToTopVisibility() {
+  backToTopButton.hidden = window.scrollY < 320;
+}
+window.addEventListener("scroll", updateBackToTopVisibility, { passive: true });
+backToTopButton.addEventListener("click", () => {
+  window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+updateBackToTopVisibility();
 $("#results-list").addEventListener("click", (event) => {
   const toggle = event.target.closest(".selection-toggle");
   if (toggle) togglePlaceDrawEligibility(toggle);

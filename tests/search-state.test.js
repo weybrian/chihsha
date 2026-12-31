@@ -226,9 +226,9 @@ test("saved cards show filter labels on both routes without horizontal overflow"
     assert.ok(await cards.nth(1).locator(".saved-meal").evaluateAll(items => items.every(item =>
       item.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(item).lineHeight)))));
     assert.deepEqual(await cards.first().locator("dd").allTextContents(),
-      ["500 公尺", "$ 至 $$", "不限", "1 種｜台灣料理"]);
+      ["500 公尺", "平價 至 中等", "不限", "1 種｜台灣料理"]);
     assert.deepEqual(await cards.nth(1).locator("dd").allTextContents(),
-      ["1000 公尺", "$$$ 至 $$$$（包含價位未知）", "僅限營業中", "4 種｜台灣料理、日式料理、火鍋／燒烤、甜點／烘焙／冰品"]);
+      ["1000 公尺", "偏高 至 高價（包含價位未知）", "僅限營業中", "4 種｜台灣料理、日式料理、火鍋／燒烤、甜點／烘焙／冰品"]);
     assert.ok(await cards.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth && item.getBoundingClientRect().right <= innerWidth)));
   }
 });
@@ -276,8 +276,8 @@ test("both price handles and distance slider can be dragged", async t => {
   await drag("#price-max", 1 / 3, 1);
   await drag("#price-min", 0, 1 / 3);
   await drag("#distance", 1 / 11, 1);
-  assert.equal(await page.textContent("#price-min-label"), "$$");
-  assert.equal(await page.textContent("#price-max-label"), "$$$$");
+  assert.equal(await page.textContent("#price-min-label"), "中等");
+  assert.equal(await page.textContent("#price-max-label"), "高價");
   assert.equal(await page.textContent("#distance-output"), "3 公里");
 });
 
