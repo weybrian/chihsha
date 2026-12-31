@@ -147,8 +147,14 @@
     const saveAsButton = $("#save-search-as-button");
     if (label) label.textContent = currentUser ? (currentUser.displayName || currentUser.email || "已登入") : "尚未登入";
     if (button) button.textContent = currentUser ? "登出" : "Google 登入";
-    if (saveButton) saveButton.disabled = !currentUser;
-    if (saveAsButton) saveAsButton.disabled = !currentUser;
+    if (saveButton) {
+      saveButton.hidden = !currentUser;
+      saveButton.disabled = !currentUser;
+    }
+    if (saveAsButton) {
+      saveAsButton.hidden = !currentUser;
+      saveAsButton.disabled = !currentUser;
+    }
     const status = $("#account-status");
     if (status) status.hidden = Boolean(currentUser);
     const deleteButton = $("#delete-account-button");

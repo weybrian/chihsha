@@ -1,4 +1,4 @@
-const priceLabels = ["免費服務", "$", "$$", "$$$", "$$$$"];
+const priceLabels = ["免費服務", "平價", "中等", "偏高", "高價"];
 const priceValues = ["FREE", "INEXPENSIVE", "MODERATE", "EXPENSIVE", "VERY_EXPENSIVE"];
 const mealGroups = [
   { id: "taiwan", label: "台灣料理", types: ["taiwanese_restaurant"] },
